@@ -48,6 +48,24 @@ class Api {
 
   static Future<dynamic> delete(String path) async =>
       _handle(await http.delete(Uri.parse('$baseUrl$path'), headers: await _headers()));
+
+  /// The signed-in user's Postgres row, or null if they haven't registered yet.
+  static Future<Map<String, dynamic>?> fetchMe() async {
+    try {
+      return await get('/users/me') as Map<String, dynamic>;
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return null;
+      rethrow;
+    }
+  }
+
+  /// Creates the Postgres row linked to the current Firebase user (by firebase_uid).
+  static Future<void> registerMe(String username, String? fullName) async {
+    await post('/users/me', {
+      'username': username,
+      if (fullName != null && fullName.isNotEmpty) 'full_name': fullName,
+    });
+  }
 }
 
 class ApiException implements Exception {

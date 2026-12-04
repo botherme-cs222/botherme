@@ -4,6 +4,15 @@ Flutter app → **FastAPI** (Python) → **PostgreSQL** (Docker)
 
 Login stays in Firebase. The app sends its Firebase ID token with every request, and the backend verifies it.
 
+## How the app connects
+
+The Firebase UID is the link: `users.firebase_uid` ties a Firebase account to its Postgres row, and every other table points at `users.id`.
+
+- **Sign up** (`lib/pages/signup.dart`): Firebase creates the account, then the app calls `POST /users/me` with the username. If the username is taken, the new Firebase account is deleted so the user can retry.
+- **Log in** (`lib/pages/login.dart`): after Firebase sign-in, the app calls `GET /users/me`. A 404 means there's no row yet (older account, or registration failed), so it asks for a username and calls `POST /users/me`.
+- **Every request** goes through `Api` in `lib/services/api.dart`, which attaches the Firebase ID token. Use `Api.get/post/patch/delete`; never send a user ID yourself.
+- **Physical phone:** change `baseUrl` in `lib/services/api.dart` to your computer's LAN IP and run `uvicorn app.main:app --reload --host 0.0.0.0`.
+
 ## One-time setup
 
 You need **Docker** and **Python 3.9+**.

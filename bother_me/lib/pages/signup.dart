@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'homepage.dart'; // Destination screen after successful signup
 import 'package:firebase_auth/firebase_auth.dart';
+import '../services/api.dart';
 
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
@@ -20,24 +21,29 @@ class _SignUpScreenState extends State<SignUpScreen> {
     final email = _emailController.text.trim();
     final password = _passwordController.text.trim();
     final fullName = _fullNameController.text.trim();
+    final username = _usernameController.text.trim();
 
-    if (email.isEmpty || password.isEmpty) {
+    if (email.isEmpty || password.isEmpty || username.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please fill in both email and password.')),
+        const SnackBar(content: Text('Please fill in email, username and password.')),
       );
       return;
     }
 
     setState(() => _isLoading = true);
 
+    UserCredential? credential;
     try {
-      UserCredential credential = await FirebaseAuth.instance
+      credential = await FirebaseAuth.instance
           .createUserWithEmailAndPassword(email: email, password: password);
 
       // Save the display name to the Firebase user profile
       if (fullName.isNotEmpty) {
         await credential.user?.updateDisplayName(fullName);
       }
+
+      // Create the matching Postgres row (linked by firebase_uid)
+      await Api.registerMe(username, fullName);
 
       if (mounted) {
         Navigator.pushAndRemoveUntil(
@@ -52,6 +58,29 @@ class _SignUpScreenState extends State<SignUpScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(e.message ?? 'Sign-up failed.')),
+        );
+      }
+    } on ApiException catch (e) {
+      if (e.statusCode == 409) {
+        // Username taken: remove the new Firebase account so they can retry cleanly.
+        await credential?.user?.delete();
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.statusCode == 409
+                ? 'That username is taken. Please pick another.'
+                : 'Account created, but the server had a problem. Try logging in.'),
+          ),
+        );
+      }
+    } catch (e) {
+      // Backend unreachable (e.g. server not running). Login will finish registration.
+      debugPrint('Backend registration failed: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text("Account created, but couldn't reach the server. Try logging in.\n$e")),
         );
       }
     } finally {
