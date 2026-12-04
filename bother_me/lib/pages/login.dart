@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'signup.dart';
 import 'homepage.dart';
+import '../services/api.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -34,6 +35,17 @@ class _LoginScreenState extends State<LoginScreen> {
         password: password,
       );
 
+      // Make sure this Firebase user has a Postgres row (older accounts or a
+      // failed signup registration won't). Ask for a username if not.
+      final me = await Api.fetchMe();
+      if (me == null) {
+        final registered = await _askUsernameAndRegister();
+        if (!registered) {
+          await FirebaseAuth.instance.signOut();
+          return;
+        }
+      }
+
       if (mounted) {
         Navigator.pushReplacement(
           context,
@@ -46,10 +58,63 @@ class _LoginScreenState extends State<LoginScreen> {
           SnackBar(content: Text(e.message ?? 'Authentication failed.')),
         );
       }
+    } catch (e) {
+      // Backend error or unreachable
+      debugPrint('Backend login check failed: $e');
+      await FirebaseAuth.instance.signOut();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Couldn't reach the server. Please try again.\n$e")),
+        );
+      }
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
       }
+    }
+  }
+
+  /// Prompts for a username until registration succeeds or the user cancels.
+  Future<bool> _askUsernameAndRegister() async {
+    final controller = TextEditingController();
+    String? error;
+    try {
+      while (true) {
+        if (!mounted) return false;
+        final username = await showDialog<String>(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Pick a username'),
+            content: TextField(
+              controller: controller,
+              autofocus: true,
+              decoration: InputDecoration(hintText: 'username', errorText: error),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
+                child: const Text('Continue'),
+              ),
+            ],
+          ),
+        );
+        if (username == null) return false;
+        if (username.isEmpty) {
+          error = 'Username is required';
+          continue;
+        }
+        try {
+          await Api.registerMe(username, FirebaseAuth.instance.currentUser?.displayName);
+          return true;
+        } on ApiException catch (e) {
+          if (e.statusCode != 409) rethrow;
+          error = 'That username is taken';
+        }
+      }
+    } finally {
+      controller.dispose();
     }
   }
 
