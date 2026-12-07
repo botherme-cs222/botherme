@@ -65,6 +65,7 @@ CREATE TABLE messages (
   sender_id     INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   recipient_id  INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   body          TEXT NOT NULL,
+  read_at       TIMESTAMPTZ,                                   -- NULL = unread
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX messages_conversation_idx ON messages (sender_id, recipient_id, created_at);

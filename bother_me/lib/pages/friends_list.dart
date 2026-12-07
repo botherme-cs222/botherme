@@ -2,10 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../services/api.dart';
+import '../services/badge_service.dart';
 import '../services/status_helper.dart';
-import 'messages.dart';
-import 'notifications.dart';
-import 'homepage.dart';
+import '../widgets/bother_nav_bar.dart';
 import 'bother_request.dart';
 
 class Friend {
@@ -128,6 +127,7 @@ class _FriendsListState extends State<FriendsList> {
         _loading = false;
         _loadError = null;
       });
+      NavBadgeService.instance.setCounts(incomingFriendRequests: incoming.length);
     } catch (e) {
       if (!mounted || silent) return;
       setState(() {
@@ -457,34 +457,7 @@ class _FriendsListState extends State<FriendsList> {
             ...filteredFriends.map((friend) => _FriendTile(friend: friend)),
         ],
       ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: 1,
-        type: BottomNavigationBarType.fixed,
-        items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.home_outlined), label: 'Home'),
-          BottomNavigationBarItem(icon: Icon(Icons.people_outline), label: 'Friends'),
-          BottomNavigationBarItem(icon: Icon(Icons.message_outlined), label: 'Messages'),
-          BottomNavigationBarItem(icon: Icon(Icons.notifications_outlined), label: 'Notifications'),
-        ],
-        onTap: (index) {
-          if (index == 0) {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(builder: (_) => const HomePage()),
-            );
-          } else if (index == 2) {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(builder: (_) => const MessagesScreen()),
-            );
-          } else if (index == 3) {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(builder: (_) => const NotificationScreen()),
-            );
-          }
-        },
-      ),
+      bottomNavigationBar: const BotherNavBar(currentIndex: 1),
     );
   }
 }

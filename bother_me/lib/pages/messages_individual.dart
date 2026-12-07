@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/api.dart';
+import '../services/badge_service.dart';
 
 class IndividualMessagesScreen extends StatefulWidget {
   const IndividualMessagesScreen({super.key, required this.friendName, required this.recipientId});
@@ -31,8 +32,11 @@ class _IndividualMessagesScreenState extends State<IndividualMessagesScreen> {
     return _loadMessages();
   }
 
-  Future<List<dynamic>> _loadMessages() async =>
-      await Api.get('/messages/${widget.recipientId}') as List<dynamic>;
+  Future<List<dynamic>> _loadMessages() async {
+    final list = await Api.get('/messages/${widget.recipientId}') as List<dynamic>;
+    NavBadgeService.instance.refresh();
+    return list;
+  }
 
   Future<void> _send() async {
     final text = _controller.text.trim();

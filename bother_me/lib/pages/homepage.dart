@@ -2,14 +2,30 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../services/api.dart';
+import '../services/badge_service.dart';
 import '../services/status_helper.dart';
-import 'friends_list.dart';
-import 'messages.dart';
-import 'notifications.dart';
+import '../widgets/bother_nav_bar.dart';
 import 'login.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
+
+  /// Filters raw `/friends` entries to those not on "Do Not BotherMe" (`dnd`)
+  /// and formats them for the main page's available-friends list.
+  static List<Map<String, String>> availableFriendsFrom(
+    List<dynamic> results,
+  ) {
+    return results
+        .map((raw) => Map<String, dynamic>.from(raw as Map))
+        .where((user) => StatusHelper.isAvailable(user['status'] as String?))
+        .map(
+          (user) => {
+            'name': StatusHelper.displayName(user),
+            'status': StatusHelper.label(user['status'] as String?),
+          },
+        )
+        .toList();
+  }
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -19,6 +35,7 @@ class _HomePageState extends State<HomePage> {
   bool _statusPanelOpen = false;
   String _selectedStatus = 'BotherMe Anywhere';
   String? _displayName;
+  bool _hasFriends = false;
   List<Map<String, String>> _availableFriends = [];
   Timer? _pollTimer;
 
@@ -74,14 +91,9 @@ class _HomePageState extends State<HomePage> {
     try {
       final results = await Api.get('/friends') as List<dynamic>;
       if (!mounted) return;
-      final friends = results.map((raw) {
-        final user = Map<String, dynamic>.from(raw as Map);
-        return {
-          'name': StatusHelper.displayName(user),
-          'status': StatusHelper.label(user['status'] as String?),
-        };
-      }).toList();
+      final friends = HomePage.availableFriendsFrom(results);
       setState(() {
+        _hasFriends = results.isNotEmpty;
         _availableFriends = friends;
       });
     } catch (e) {
@@ -136,6 +148,7 @@ class _HomePageState extends State<HomePage> {
               size: 20,
             ),
             onPressed: () async {
+              NavBadgeService.instance.reset();
               await FirebaseAuth.instance.signOut();
               if (context.mounted) {
                 Navigator.pushAndRemoveUntil(
@@ -191,9 +204,11 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(height: 10),
 
                 if (_availableFriends.isEmpty)
-                  const Text(
-                    'Add friends to see their live status here.',
-                    style: TextStyle(fontSize: 12, color: Colors.black54),
+                  Text(
+                    _hasFriends
+                        ? 'No friends available right now.'
+                        : 'Add friends to see their live status here.',
+                    style: const TextStyle(fontSize: 12, color: Colors.black54),
                   )
                 else
                   ..._availableFriends.map(
@@ -205,68 +220,16 @@ class _HomePageState extends State<HomePage> {
         ],
       ),
 
-      bottomNavigationBar: BottomNavigationBar(
+      bottomNavigationBar: const BotherNavBar(
         currentIndex: 0,
-        type: BottomNavigationBarType.fixed,
-        backgroundColor: const Color(0xFFD9D9D9),
+        navigateOnCurrentTap: true,
+        backgroundColor: Color(0xFFD9D9D9),
         selectedItemColor: Colors.black,
         unselectedItemColor: Colors.black54,
         selectedFontSize: 11,
         unselectedFontSize: 11,
         elevation: 0,
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.home_outlined),
-            activeIcon: Icon(Icons.home),
-            label: 'Home',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.people_outline),
-            activeIcon: Icon(Icons.people),
-            label: 'Friends',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.message_outlined),
-            activeIcon: Icon(Icons.message),
-            label: 'Messages',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.notifications_outlined),
-            activeIcon: Icon(Icons.notifications),
-            label: 'Notifications',
-          ),
-        ],
-        onTap: (index) {
-          if (index == 0) {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const HomePage(),
-              ),
-            );
-          } else if (index == 1) {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const FriendsList(),
-              ),
-            );
-          } else if (index == 2) {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const MessagesScreen(),
-              ),
-            );
-          } else if (index == 3) {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const NotificationScreen(),
-              ),
-            );
-          }
-        },
+        useActiveIcons: true,
       ),
     );
   }
