@@ -41,7 +41,7 @@ class _IndividualMessagesScreenState extends State<IndividualMessagesScreen> {
     try {
       await Api.post('/messages', {'recipient_id': widget.recipientId, 'body': text});
       _controller.clear();
-      if (mounted) setState(() => _messages = _loadMessages());
+      if (mounted) setState(() { _messages = _loadMessages(); });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_scrollController.hasClients) {
           _scrollController.animateTo(_scrollController.position.maxScrollExtent,
@@ -81,8 +81,8 @@ class _IndividualMessagesScreenState extends State<IndividualMessagesScreen> {
           child: FutureBuilder<List<dynamic>>(
             future: _messages,
             builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
-              if (snapshot.hasError) return Center(child: TextButton(onPressed: () => setState(() => _messages = _initializeConversation()), child: const Text('Could not load conversation. Tap to retry.')));
+              if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) return const Center(child: CircularProgressIndicator());
+              if (snapshot.hasError) return Center(child: TextButton(onPressed: () => setState(() { _messages = _initializeConversation(); }), child: const Text('Could not load conversation. Tap to retry.')));
               final messages = snapshot.data ?? [];
               return ListView.builder(
                 controller: _scrollController,

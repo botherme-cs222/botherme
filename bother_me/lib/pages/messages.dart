@@ -72,7 +72,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
       if (selected == null || !mounted) return;
       final name = _displayName(selected);
       await Navigator.push(context, MaterialPageRoute(builder: (_) => IndividualMessagesScreen(friendName: name, recipientId: selected['id'] as int)));
-      if (mounted) setState(() => _conversations = _loadConversations());
+      if (mounted) setState(() { _conversations = _loadConversations(); });
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not search users: $e')));
     }
@@ -93,7 +93,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
         actions: [
           IconButton(
             tooltip: 'Refresh messages',
-            onPressed: () => setState(() => _conversations = _loadConversations()),
+            onPressed: () => setState(() { _conversations = _loadConversations(); }),
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -111,7 +111,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   const Text('Could not load messages. Check your connection and account setup.'),
                   const SizedBox(height: 12),
-                  TextButton(onPressed: () => setState(() => _conversations = _loadConversations()), child: const Text('Retry')),
+                  TextButton(onPressed: () => setState(() { _conversations = _loadConversations(); }), child: const Text('Retry')),
                 ]),
               ),
             );
@@ -135,7 +135,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                       recipientId: conversation['user_id'] as int,
                     ),
                   ));
-                  if (mounted) setState(() => _conversations = _loadConversations());
+                  if (mounted) setState(() { _conversations = _loadConversations(); });
                 },
                 leading: const CircleAvatar(backgroundColor: Color(0xFFD9D9D9), radius: 18, child: Icon(Icons.person, color: Colors.white)),
                 title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
