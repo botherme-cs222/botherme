@@ -116,3 +116,16 @@ class ConversationPublic(SQLModel):
     full_name: Optional[str]
     last_message: str
     last_message_at: datetime
+
+
+class FriendRequestCreate(SQLModel):
+    addressee_id: int
+
+
+class FriendRequestPublic(SQLModel):
+    user_id: int
+    username: str
+    full_name: Optional[str]
+    status: str
+    direction: Literal["incoming", "outgoing"]
+    created_at: datetime

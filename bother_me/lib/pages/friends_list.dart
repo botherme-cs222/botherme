@@ -1,20 +1,30 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../services/api.dart';
+import '../services/status_helper.dart';
 import 'messages.dart';
 import 'notifications.dart';
 import 'homepage.dart';
 import 'bother_request.dart';
 
 class Friend {
+  final int? userId;
+  final String? username;
   final String name;
   final String status;
   final bool online;
   final bool pending;
+  final Color? statusColor;
 
   const Friend({
+    this.userId,
+    this.username,
     required this.name,
     required this.status,
     this.online = false,
     this.pending = false,
+    this.statusColor,
   });
 }
 
@@ -43,28 +53,112 @@ class FriendsList extends StatefulWidget {
 }
 class _FriendsListState extends State<FriendsList> {
   String _query = '';
+  bool _loading = true;
+  String? _loadError;
+  Timer? _pollTimer;
 
   final TextEditingController _addController = TextEditingController();
+  List<Friend> _friends = [];
+  List<Map<String, dynamic>> _incomingRequests = [];
+  List<Friend> _outgoingRequests = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadFriendsData();
+    _pollTimer = Timer.periodic(
+      const Duration(seconds: 3),
+      (_) => _loadFriendsData(silent: true),
+    );
+  }
 
   @override
   void dispose() {
+    _pollTimer?.cancel();
     _addController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadFriendsData({bool silent = false}) async {
+    try {
+      final results = await Future.wait([
+        Api.get('/friends'),
+        Api.get('/friends/requests'),
+      ]);
+      if (!mounted) return;
+
+      final friendsRaw = results[0] as List<dynamic>;
+      final requestsRaw = results[1] as List<dynamic>;
+
+      final loadedFriends = friendsRaw.map((raw) {
+        final user = Map<String, dynamic>.from(raw as Map);
+        final apiStatus = user['status'] as String?;
+        return Friend(
+          userId: user['id'] as int?,
+          username: user['username'] as String?,
+          name: StatusHelper.displayName(user),
+          status: StatusHelper.label(apiStatus),
+          online: StatusHelper.isAvailable(apiStatus),
+          statusColor: StatusHelper.color(apiStatus),
+        );
+      }).toList();
+
+      final incoming = <Map<String, dynamic>>[];
+      final outgoing = <Friend>[];
+      for (final raw in requestsRaw) {
+        final req = Map<String, dynamic>.from(raw as Map);
+        if (req['direction'] == 'incoming') {
+          incoming.add(req);
+        } else {
+          outgoing.add(Friend(
+            userId: req['user_id'] as int?,
+            username: req['username'] as String?,
+            name: StatusHelper.displayName(req),
+            status: 'Need to accept friend request',
+            online: false,
+            pending: true,
+          ));
+        }
+      }
+
+      setState(() {
+        _friends = loadedFriends;
+        _incomingRequests = incoming;
+        _outgoingRequests = outgoing;
+        _loading = false;
+        _loadError = null;
+      });
+    } catch (e) {
+      if (!mounted || silent) return;
+      setState(() {
+        _loading = false;
+        _loadError = '$e';
+      });
+    }
+  }
+
+  String _extractErrorMessage(ApiException e) {
+    try {
+      final decoded = jsonDecode(e.body);
+      if (decoded is Map && decoded['detail'] is String) {
+        return decoded['detail'] as String;
+      }
+    } catch (_) {}
+    return 'Request failed (${e.statusCode})';
   }
 
   Future<void> _showAddFriendDialog() async {
     _addController.clear();
 
-    final name = await showDialog<String>(
+    final query = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Add friend'),
         content: TextField(
           controller: _addController,
           autofocus: true,
-          textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(hintText: 'Name or username'),
-          onSubmitted: (value) => Navigator.pop(dialogContext, value),
+          decoration: const InputDecoration(hintText: 'Search by username'),
+          onSubmitted: (value) => Navigator.pop(dialogContext, value.trim()),
         ),
         actions: [
           TextButton(
@@ -72,44 +166,83 @@ class _FriendsListState extends State<FriendsList> {
             child: const Text('Cancel'),
           ),
           TextButton(
-            onPressed: () => Navigator.pop(dialogContext, _addController.text),
-            child: const Text('Add'),
+            onPressed: () => Navigator.pop(dialogContext, _addController.text.trim()),
+            child: const Text('Search'),
           ),
         ],
       ),
     );
 
-    final trimmed = name?.trim() ?? '';
-    if (trimmed.isEmpty) return;
+    final trimmed = query?.trim() ?? '';
+    if (trimmed.isEmpty || !mounted) return;
 
-    final alreadyFriends =
-        _friends.any((f) => f.name.toLowerCase() == trimmed.toLowerCase());
-    if (alreadyFriends) {
+    try {
+      final results = await Api.get('/users/search?q=${Uri.encodeQueryComponent(trimmed)}') as List<dynamic>;
+      if (!mounted) return;
+      if (results.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No users found.')),
+        );
+        return;
+      }
+
+      final selected = await showDialog<Map<String, dynamic>>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Choose a person'),
+          content: SizedBox(
+            width: 320,
+            child: ListView(
+              shrinkWrap: true,
+              children: results.map((raw) {
+                final user = Map<String, dynamic>.from(raw as Map);
+                return ListTile(
+                  title: Text(StatusHelper.displayName(user)),
+                  subtitle: Text('@${user['username']}'),
+                  onTap: () => Navigator.pop(dialogContext, user),
+                );
+              }).toList(),
+            ),
+          ),
+        ),
+      );
+      if (selected == null || !mounted) return;
+
+      await Api.post('/friends/requests', {'addressee_id': selected['id']});
+      await _loadFriendsData(silent: true);
+      if (!mounted) return;
+      setState(() => _query = '');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Friend request sent to @${selected['username']}')),
+      );
+    } on ApiException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$trimmed is already in your friends list')),
+        SnackBar(content: Text(_extractErrorMessage(e))),
       );
-      return;
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not send friend request: $e')),
+      );
     }
-
-   setState(() {
-      _query = ''; // clear the search so the new friend is visible
-      _friends.add(Friend(
-        name: trimmed,
-        status: 'Need to accept friend request',
-        online: false,
-        pending: true,
-      ));
-    });
   }
 
-  final List<Friend> _friends = [
-    Friend(name: 'Darth Vader', status: 'Free to hang out', online: true),
-    Friend(name: 'Darth Maul', status: 'Studying until 6 pm', online: true),
-    Friend(name: 'Ahsoka', status: 'Available to call', online: true),
-    Friend(name: 'Anakin Skywalker', status: 'Busy', online: false),
-    Friend(name: 'Senator Amidala', status: 'Last seen 1 day ago', online: false),
-  ];
+  Future<void> _respondToRequest(int requesterId, bool accept) async {
+    try {
+      await Api.post('/friends/requests/$requesterId/${accept ? 'accept' : 'deny'}');
+      await _loadFriendsData(silent: true);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(accept ? 'Friend request accepted' : 'Friend request declined')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update friend request: $e')),
+      );
+    }
+  }
 
   static const List<Group> _groups = [
     Group(
@@ -148,6 +281,13 @@ class _FriendsListState extends State<FriendsList> {
           'BotherMe',
           style: TextStyle(fontFamily: 'serif', fontWeight: FontWeight.bold),
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh friends',
+            onPressed: () => _loadFriendsData(),
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
       ),
       body: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -216,6 +356,68 @@ class _FriendsListState extends State<FriendsList> {
           ..._groups.map((group) => _GroupTile(group: group)),
           const Divider(),
 
+          // Incoming friend requests
+          if (_incomingRequests.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                'Friend Requests (${_incomingRequests.length})',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+              ),
+            ),
+            ..._incomingRequests.map((req) {
+              final requesterId = req['user_id'] as int;
+              return ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const CircleAvatar(backgroundColor: Color(0xFFD9D9D9), radius: 20),
+                title: Text(
+                  StatusHelper.displayName(req),
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                ),
+                subtitle: Text('@${req['username']}', style: const TextStyle(fontSize: 11)),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextButton(
+                      onPressed: () => _respondToRequest(requesterId, false),
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.grey[700],
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      child: const Text('Deny', style: TextStyle(fontSize: 11)),
+                    ),
+                    const SizedBox(width: 4),
+                    OutlinedButton(
+                      onPressed: () => _respondToRequest(requesterId, true),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF6B4FA0),
+                        side: const BorderSide(color: Color(0xFF6B4FA0)),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        minimumSize: const Size(0, 30),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      ),
+                      child: const Text('Accept', style: TextStyle(fontSize: 11)),
+                    ),
+                  ],
+                ),
+              );
+            }),
+            const Divider(),
+          ],
+
+          // Outgoing pending requests
+          if (_outgoingRequests.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                'Sent Requests (${_outgoingRequests.length})',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+              ),
+            ),
+            ..._outgoingRequests.map((friend) => _FriendTile(friend: friend)),
+            const Divider(),
+          ],
+
           // Section header
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
@@ -226,7 +428,25 @@ class _FriendsListState extends State<FriendsList> {
           ),
 
           // Friends
-          if (filteredFriends.isEmpty)
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_loadError != null && _friends.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('Could not load friends.'),
+                    TextButton(onPressed: _loadFriendsData, child: const Text('Retry')),
+                  ],
+                ),
+              ),
+            )
+          else if (filteredFriends.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 24),
               child: Center(
@@ -288,7 +508,7 @@ class _FriendTile extends StatelessWidget {
               width: 12,
               height: 12,
               decoration: BoxDecoration(
-                color: friend.online ? Colors.green : Colors.grey,
+                color: friend.statusColor ?? (friend.online ? Colors.green : Colors.grey),
                 shape: BoxShape.circle,
                 border: Border.all(color: Colors.white, width: 2),
               ),

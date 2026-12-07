@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../services/api.dart';
+import '../services/status_helper.dart';
 import 'friends_list.dart';
 import 'messages.dart';
 import 'notifications.dart';
@@ -17,12 +19,25 @@ class _HomePageState extends State<HomePage> {
   bool _statusPanelOpen = false;
   String _selectedStatus = 'BotherMe Anywhere';
   String? _displayName;
+  List<Map<String, String>> _availableFriends = [];
+  Timer? _pollTimer;
 
   @override
   void initState() {
     super.initState();
     _displayName = _nonEmpty(_safeCurrentDisplayName());
     _loadUserName();
+    _loadFriends();
+    _pollTimer = Timer.periodic(
+      const Duration(seconds: 3),
+      (_) => _loadFriends(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
   }
 
   String? _nonEmpty(String? value) {
@@ -45,31 +60,55 @@ class _HomePageState extends State<HomePage> {
       final name = _nonEmpty(me['full_name'] as String?) ??
           _nonEmpty(_safeCurrentDisplayName()) ??
           _nonEmpty(me['username'] as String?);
-      if (name != null && name != _displayName) {
-        setState(() {
-          _displayName = name;
-        });
-      }
+      final statusLabel = StatusHelper.label(me['status'] as String?);
+      setState(() {
+        if (name != null) _displayName = name;
+        _selectedStatus = statusLabel;
+      });
     } catch (e) {
       debugPrint('Failed to load user profile: $e');
     }
   }
 
-  final Map<String, Color> _statusColors = const {
-    'BotherMe IRL': Color(0xFF16A9DC),
-    'BotherMe Online': Color(0xFFE85BEA),
-    'BotherMe Anywhere': Color(0xFF00C914),
-    'Do Not BotherMe': Color(0xFF666666),
-  };
+  Future<void> _loadFriends() async {
+    try {
+      final results = await Api.get('/friends') as List<dynamic>;
+      if (!mounted) return;
+      final friends = results.map((raw) {
+        final user = Map<String, dynamic>.from(raw as Map);
+        return {
+          'name': StatusHelper.displayName(user),
+          'status': StatusHelper.label(user['status'] as String?),
+        };
+      }).toList();
+      setState(() {
+        _availableFriends = friends;
+      });
+    } catch (e) {
+      debugPrint('Failed to load friends: $e');
+    }
+  }
 
-  final List<Map<String, String>> _availableFriends = const [
-    {'name': 'Friend 1', 'status': 'BotherMe IRL'},
-    {'name': 'Friend 2', 'status': 'BotherMe Online'},
-    {'name': 'Friend 3', 'status': 'BotherMe Anywhere'},
-    {'name': 'Friend 4', 'status': 'BotherMe IRL'},
-    {'name': 'Friend 5', 'status': 'BotherMe Anywhere'},
-    {'name': 'Friend 6', 'status': 'BotherMe Online'},
-  ];
+  Future<void> _updateStatus(String status) async {
+    final previous = _selectedStatus;
+    setState(() {
+      _selectedStatus = status;
+      _statusPanelOpen = false;
+    });
+    try {
+      await Api.patch('/users/me', {'status': StatusHelper.toApi(status)});
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _selectedStatus = previous;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update status: $e')),
+      );
+    }
+  }
+
+  final Map<String, Color> _statusColors = StatusHelper.labelColors;
 
   @override
   Widget build(BuildContext context) {
@@ -151,9 +190,15 @@ class _HomePageState extends State<HomePage> {
 
                 const SizedBox(height: 10),
 
-                ..._availableFriends.map(
-                  (friend) => _buildFriendCard(friend),
-                ),
+                if (_availableFriends.isEmpty)
+                  const Text(
+                    'Add friends to see their live status here.',
+                    style: TextStyle(fontSize: 12, color: Colors.black54),
+                  )
+                else
+                  ..._availableFriends.map(
+                    (friend) => _buildFriendCard(friend),
+                  ),
               ],
             ),
           ),
@@ -277,12 +322,7 @@ class _HomePageState extends State<HomePage> {
 
   Widget _buildStatusOption(String status) {
     return InkWell(
-      onTap: () {
-        setState(() {
-          _selectedStatus = status;
-          _statusPanelOpen = false;
-        });
-      },
+      onTap: () => _updateStatus(status),
       child: Container(
         margin: const EdgeInsets.only(bottom: 6),
         padding: const EdgeInsets.symmetric(
