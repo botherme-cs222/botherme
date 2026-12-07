@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../services/api.dart';
 import 'friends_list.dart';
 import 'messages.dart';
 import 'notifications.dart';
@@ -15,6 +16,44 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   bool _statusPanelOpen = false;
   String _selectedStatus = 'BotherMe Anywhere';
+  String? _displayName;
+
+  @override
+  void initState() {
+    super.initState();
+    _displayName = _nonEmpty(_safeCurrentDisplayName());
+    _loadUserName();
+  }
+
+  String? _nonEmpty(String? value) {
+    final trimmed = value?.trim();
+    return (trimmed != null && trimmed.isNotEmpty) ? trimmed : null;
+  }
+
+  String? _safeCurrentDisplayName() {
+    try {
+      return FirebaseAuth.instance.currentUser?.displayName;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _loadUserName() async {
+    try {
+      final me = await Api.fetchMe();
+      if (!mounted || me == null) return;
+      final name = _nonEmpty(me['full_name'] as String?) ??
+          _nonEmpty(_safeCurrentDisplayName()) ??
+          _nonEmpty(me['username'] as String?);
+      if (name != null && name != _displayName) {
+        setState(() {
+          _displayName = name;
+        });
+      }
+    } catch (e) {
+      debugPrint('Failed to load user profile: $e');
+    }
+  }
 
   final Map<String, Color> _statusColors = const {
     'BotherMe IRL': Color(0xFF16A9DC),
@@ -79,9 +118,9 @@ class _HomePageState extends State<HomePage> {
           vertical: 12,
         ),
         children: [
-          const Text(
-            'Welcome Back, User!',
-            style: TextStyle(
+          Text(
+            'Welcome Back, ${_displayName ?? 'User'}!',
+            style: const TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
             ),
