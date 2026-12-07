@@ -97,4 +97,22 @@ class UserUpdate(SQLModel):
     status: Optional[Status] = None
 
 
-# Add request/response shapes for your feature below (e.g. FriendOut, BotherCreate).
+class MessageCreate(SQLModel):
+    recipient_id: int
+    body: str = Field(min_length=1, max_length=10000)
+
+
+class MessagePublic(SQLModel):
+    id: int
+    sender_id: int
+    recipient_id: int
+    body: str
+    created_at: datetime
+
+
+class ConversationPublic(SQLModel):
+    user_id: int
+    username: str
+    full_name: Optional[str]
+    last_message: str
+    last_message_at: datetime
