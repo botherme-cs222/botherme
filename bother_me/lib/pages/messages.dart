@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../services/api.dart';
-import 'friends_list.dart';
-import 'homepage.dart';
+import '../services/badge_service.dart';
+import '../widgets/bother_nav_bar.dart';
 import 'messages_individual.dart';
-import 'notifications.dart';
 
 class MessagesScreen extends StatefulWidget {
   const MessagesScreen({super.key});
@@ -123,10 +122,11 @@ class _MessagesScreenState extends State<MessagesScreen> {
           return ListView.separated(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             itemCount: conversations.length,
-            separatorBuilder: (_, __) => const Divider(height: 1, indent: 56),
+            separatorBuilder: (_, _) => const Divider(height: 1, indent: 56),
             itemBuilder: (context, index) {
               final conversation = Map<String, dynamic>.from(conversations[index] as Map);
               final name = _displayName(conversation);
+              final unreadCount = conversation['unread_count'] as int? ?? 0;
               return ListTile(
                 onTap: () async {
                   await Navigator.push(context, MaterialPageRoute(
@@ -135,11 +135,26 @@ class _MessagesScreenState extends State<MessagesScreen> {
                       recipientId: conversation['user_id'] as int,
                     ),
                   ));
-                  if (mounted) setState(() { _conversations = _loadConversations(); });
+                  if (mounted) {
+                    setState(() { _conversations = _loadConversations(); });
+                    NavBadgeService.instance.refresh();
+                  }
                 },
                 leading: const CircleAvatar(backgroundColor: Color(0xFFD9D9D9), radius: 18, child: Icon(Icons.person, color: Colors.white)),
                 title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                subtitle: Text(conversation['last_message'] as String? ?? '', maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text(
+                  conversation['last_message'] as String? ?? '',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: unreadCount > 0 ? const TextStyle(fontWeight: FontWeight.w600, color: Colors.black87) : null,
+                ),
+                trailing: unreadCount > 0
+                    ? Badge(
+                        label: Text(unreadCount > 99 ? '99+' : '$unreadCount'),
+                        backgroundColor: Colors.red,
+                        textColor: Colors.white,
+                      )
+                    : null,
                 dense: true,
               );
             },
@@ -151,20 +166,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
         tooltip: 'New message',
         child: const Icon(Icons.edit),
       ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: 2,
-        type: BottomNavigationBarType.fixed,
-        items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.home_outlined), label: 'Home'),
-          BottomNavigationBarItem(icon: Icon(Icons.people_outline), label: 'Friends'),
-          BottomNavigationBarItem(icon: Icon(Icons.message_outlined), label: 'Messages'),
-          BottomNavigationBarItem(icon: Icon(Icons.notifications_outlined), label: 'Notifications'),
-        ],
-        onTap: (index) {
-          final pages = [const HomePage(), const FriendsList(), const MessagesScreen(), const NotificationScreen()];
-          if (index != 2) Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => pages[index]));
-        },
-      ),
+      bottomNavigationBar: const BotherNavBar(currentIndex: 2),
     );
   }
 }

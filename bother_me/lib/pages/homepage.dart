@@ -1,13 +1,31 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../services/api.dart';
-import 'friends_list.dart';
-import 'messages.dart';
-import 'notifications.dart';
+import '../services/badge_service.dart';
+import '../services/status_helper.dart';
+import '../widgets/bother_nav_bar.dart';
 import 'login.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
+
+  /// Filters raw `/friends` entries to those not on "Do Not BotherMe" (`dnd`)
+  /// and formats them for the main page's available-friends list.
+  static List<Map<String, String>> availableFriendsFrom(
+    List<dynamic> results,
+  ) {
+    return results
+        .map((raw) => Map<String, dynamic>.from(raw as Map))
+        .where((user) => StatusHelper.isAvailable(user['status'] as String?))
+        .map(
+          (user) => {
+            'name': StatusHelper.displayName(user),
+            'status': StatusHelper.label(user['status'] as String?),
+          },
+        )
+        .toList();
+  }
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -17,12 +35,26 @@ class _HomePageState extends State<HomePage> {
   bool _statusPanelOpen = false;
   String _selectedStatus = 'BotherMe Anywhere';
   String? _displayName;
+  bool _hasFriends = false;
+  List<Map<String, String>> _availableFriends = [];
+  Timer? _pollTimer;
 
   @override
   void initState() {
     super.initState();
     _displayName = _nonEmpty(_safeCurrentDisplayName());
     _loadUserName();
+    _loadFriends();
+    _pollTimer = Timer.periodic(
+      const Duration(seconds: 3),
+      (_) => _loadFriends(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
   }
 
   String? _nonEmpty(String? value) {
@@ -45,31 +77,50 @@ class _HomePageState extends State<HomePage> {
       final name = _nonEmpty(me['full_name'] as String?) ??
           _nonEmpty(_safeCurrentDisplayName()) ??
           _nonEmpty(me['username'] as String?);
-      if (name != null && name != _displayName) {
-        setState(() {
-          _displayName = name;
-        });
-      }
+      final statusLabel = StatusHelper.label(me['status'] as String?);
+      setState(() {
+        if (name != null) _displayName = name;
+        _selectedStatus = statusLabel;
+      });
     } catch (e) {
       debugPrint('Failed to load user profile: $e');
     }
   }
 
-  final Map<String, Color> _statusColors = const {
-    'BotherMe IRL': Color(0xFF16A9DC),
-    'BotherMe Online': Color(0xFFE85BEA),
-    'BotherMe Anywhere': Color(0xFF00C914),
-    'Do Not BotherMe': Color(0xFF666666),
-  };
+  Future<void> _loadFriends() async {
+    try {
+      final results = await Api.get('/friends') as List<dynamic>;
+      if (!mounted) return;
+      final friends = HomePage.availableFriendsFrom(results);
+      setState(() {
+        _hasFriends = results.isNotEmpty;
+        _availableFriends = friends;
+      });
+    } catch (e) {
+      debugPrint('Failed to load friends: $e');
+    }
+  }
 
-  final List<Map<String, String>> _availableFriends = const [
-    {'name': 'Friend 1', 'status': 'BotherMe IRL'},
-    {'name': 'Friend 2', 'status': 'BotherMe Online'},
-    {'name': 'Friend 3', 'status': 'BotherMe Anywhere'},
-    {'name': 'Friend 4', 'status': 'BotherMe IRL'},
-    {'name': 'Friend 5', 'status': 'BotherMe Anywhere'},
-    {'name': 'Friend 6', 'status': 'BotherMe Online'},
-  ];
+  Future<void> _updateStatus(String status) async {
+    final previous = _selectedStatus;
+    setState(() {
+      _selectedStatus = status;
+      _statusPanelOpen = false;
+    });
+    try {
+      await Api.patch('/users/me', {'status': StatusHelper.toApi(status)});
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _selectedStatus = previous;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update status: $e')),
+      );
+    }
+  }
+
+  final Map<String, Color> _statusColors = StatusHelper.labelColors;
 
   @override
   Widget build(BuildContext context) {
@@ -97,6 +148,7 @@ class _HomePageState extends State<HomePage> {
               size: 20,
             ),
             onPressed: () async {
+              NavBadgeService.instance.reset();
               await FirebaseAuth.instance.signOut();
               if (context.mounted) {
                 Navigator.pushAndRemoveUntil(
@@ -151,77 +203,33 @@ class _HomePageState extends State<HomePage> {
 
                 const SizedBox(height: 10),
 
-                ..._availableFriends.map(
-                  (friend) => _buildFriendCard(friend),
-                ),
+                if (_availableFriends.isEmpty)
+                  Text(
+                    _hasFriends
+                        ? 'No friends available right now.'
+                        : 'Add friends to see their live status here.',
+                    style: const TextStyle(fontSize: 12, color: Colors.black54),
+                  )
+                else
+                  ..._availableFriends.map(
+                    (friend) => _buildFriendCard(friend),
+                  ),
               ],
             ),
           ),
         ],
       ),
 
-      bottomNavigationBar: BottomNavigationBar(
+      bottomNavigationBar: const BotherNavBar(
         currentIndex: 0,
-        type: BottomNavigationBarType.fixed,
-        backgroundColor: const Color(0xFFD9D9D9),
+        navigateOnCurrentTap: true,
+        backgroundColor: Color(0xFFD9D9D9),
         selectedItemColor: Colors.black,
         unselectedItemColor: Colors.black54,
         selectedFontSize: 11,
         unselectedFontSize: 11,
         elevation: 0,
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.home_outlined),
-            activeIcon: Icon(Icons.home),
-            label: 'Home',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.people_outline),
-            activeIcon: Icon(Icons.people),
-            label: 'Friends',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.message_outlined),
-            activeIcon: Icon(Icons.message),
-            label: 'Messages',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.notifications_outlined),
-            activeIcon: Icon(Icons.notifications),
-            label: 'Notifications',
-          ),
-        ],
-        onTap: (index) {
-          if (index == 0) {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const HomePage(),
-              ),
-            );
-          } else if (index == 1) {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const FriendsList(),
-              ),
-            );
-          } else if (index == 2) {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const MessagesScreen(),
-              ),
-            );
-          } else if (index == 3) {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const NotificationScreen(),
-              ),
-            );
-          }
-        },
+        useActiveIcons: true,
       ),
     );
   }
@@ -277,12 +285,7 @@ class _HomePageState extends State<HomePage> {
 
   Widget _buildStatusOption(String status) {
     return InkWell(
-      onTap: () {
-        setState(() {
-          _selectedStatus = status;
-          _statusPanelOpen = false;
-        });
-      },
+      onTap: () => _updateStatus(status),
       child: Container(
         margin: const EdgeInsets.only(bottom: 6),
         padding: const EdgeInsets.symmetric(

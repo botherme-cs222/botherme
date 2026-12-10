@@ -75,6 +75,7 @@ class Message(SQLModel, table=True):
     sender_id: int = Field(foreign_key="users.id")
     recipient_id: int = Field(foreign_key="users.id")
     body: str
+    read_at: Optional[datetime] = None
     created_at: datetime = Field(default_factory=utcnow)
 
 
@@ -107,6 +108,7 @@ class MessagePublic(SQLModel):
     sender_id: int
     recipient_id: int
     body: str
+    read_at: Optional[datetime] = None
     created_at: datetime
 
 
@@ -116,3 +118,17 @@ class ConversationPublic(SQLModel):
     full_name: Optional[str]
     last_message: str
     last_message_at: datetime
+    unread_count: int = 0
+
+
+class FriendRequestCreate(SQLModel):
+    addressee_id: int
+
+
+class FriendRequestPublic(SQLModel):
+    user_id: int
+    username: str
+    full_name: Optional[str]
+    status: str
+    direction: Literal["incoming", "outgoing"]
+    created_at: datetime
