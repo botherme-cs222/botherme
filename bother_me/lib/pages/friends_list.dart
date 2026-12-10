@@ -549,15 +549,19 @@ class _FriendTile extends StatelessWidget {
               style: TextStyle(fontSize: 11, color: Colors.grey),
             )
           : OutlinedButton(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        BotherRequestScreen(initialRecipient: friend.name),
-                  ),
-                );
-              },
+              onPressed: friend.userId == null
+                  ? null
+                  : () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => BotherRequestScreen(
+                            recipientId: friend.userId!,
+                            recipientName: friend.name,
+                          ),
+                        ),
+                      );
+                    },
               style: OutlinedButton.styleFrom(
                 foregroundColor: const Color(0xFF6B4FA0),
                 side: const BorderSide(color: Color(0xFF6B4FA0)),
@@ -626,25 +630,13 @@ class _GroupTile extends StatelessWidget {
                         ),
                       ),
                       OutlinedButton.icon(
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => BotherRequestScreen(
-                                initialRecipients: group.members
-                                    .map((f) => f.name)
-                                    .toList(),
-                              ),
-                            ),
-                          );
-                        },
+                        onPressed: null,
                         icon: const Icon(
                           Icons.notifications_active_outlined,
                           size: 15,
                         ),
                         label: const Text(
-                          'Mass Bother',
+                          'Mass Bother (unavailable)',
                           style: TextStyle(fontSize: 12),
                         ),
                         style: OutlinedButton.styleFrom(

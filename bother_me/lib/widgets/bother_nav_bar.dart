@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../pages/friends_list.dart';
 import '../pages/homepage.dart';
 import '../pages/messages.dart';
@@ -89,8 +90,7 @@ class _BotherNavBarState extends State<BotherNavBar> {
           items: [
             BottomNavigationBarItem(
               icon: const Icon(Icons.home_outlined),
-              activeIcon:
-                  widget.useActiveIcons ? const Icon(Icons.home) : null,
+              activeIcon: widget.useActiveIcons ? const Icon(Icons.home) : null,
               label: 'Home',
             ),
             BottomNavigationBarItem(
@@ -104,19 +104,19 @@ class _BotherNavBarState extends State<BotherNavBar> {
               label: 'Friends',
             ),
             BottomNavigationBarItem(
-              icon: _badgedIcon(
-                Icons.message_outlined,
-                badges.unreadMessages,
-              ),
+              icon: _badgedIcon(Icons.message_outlined, badges.unreadMessages),
               activeIcon: widget.useActiveIcons
                   ? _badgedIcon(Icons.message, badges.unreadMessages)
                   : null,
               label: 'Messages',
             ),
             BottomNavigationBarItem(
-              icon: const Icon(Icons.notifications_outlined),
+              icon: _badgedIcon(
+                Icons.notifications_outlined,
+                badges.unreadBothers,
+              ),
               activeIcon: widget.useActiveIcons
-                  ? const Icon(Icons.notifications)
+                  ? _badgedIcon(Icons.notifications, badges.unreadBothers)
                   : null,
               label: 'Notifications',
             ),

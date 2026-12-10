@@ -17,12 +17,12 @@ class LocalNotificationsService {
   final _androidInitializationSettings = const AndroidInitializationSettings("@mipmap/ic_launcher");
   // find the icon under android/app/src/AndroidManifest.xml
 
-   // iOS Specific initialization settings with permission requests
-   // final _iosInitializationSettings = const DarwinInitializationSettings(
-   //   requestAlertPermission: true,
-   //   requestBadgePermission: true,
-   //   requestSoundPermission: true,
-   // );
+  // Firebase Messaging requests notification permission separately.
+  final _iosInitializationSettings = const DarwinInitializationSettings(
+    requestAlertPermission: false,
+    requestBadgePermission: false,
+    requestSoundPermission: false,
+  );
 
   // Android notification channel configuration
   final _androidChannel = const AndroidNotificationChannel(
@@ -49,7 +49,7 @@ class LocalNotificationsService {
     // combine platform specific settings
     final initializationSettings = InitializationSettings(
       android: _androidInitializationSettings,
-      // iOS: _iosInitializationSettings,
+      iOS: _iosInitializationSettings,
     );
 
     // Initialize plugin with settings and callback for notification taps

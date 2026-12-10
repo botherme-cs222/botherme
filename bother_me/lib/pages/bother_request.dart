@@ -1,58 +1,62 @@
 import 'package:flutter/material.dart';
-import 'homepage.dart';
-import 'friends_list.dart';
-import 'messages.dart';
-import 'notifications.dart';
+
+import '../services/api.dart';
+import '../services/status_helper.dart';
+import '../widgets/bother_nav_bar.dart';
 
 class BotherRequestScreen extends StatefulWidget {
-  final String? initialRecipient;
-  final List<String>? initialRecipients;
+  final int recipientId;
+  final String recipientName;
 
   const BotherRequestScreen({
     super.key,
-    this.initialRecipient,
-    this.initialRecipients,
+    required this.recipientId,
+    required this.recipientName,
   });
 
   @override
-  State<BotherRequestScreen> createState() =>
-      _BotherRequestScreenState();
+  State<BotherRequestScreen> createState() => _BotherRequestScreenState();
 }
 
 class _BotherRequestScreenState extends State<BotherRequestScreen> {
-  String _notificationType = 'individual';
-  String _sendOption = 'Schedule Send';
-
-  final TextEditingController _messageController = TextEditingController();
-  final Set<String> _selectedRecipients = {};
-
-  final List<Map<String, dynamic>> _friends = const [
-    {
-      'name': 'Friend 1',
-      'status': 'BotherMe Anywhere',
-      'color': Color(0xFF00C914),
-    },
-    {
-      'name': 'Friend 2',
-      'status': 'BotherMe IRL',
-      'color': Color(0xFF16A9DC),
-    },
-    {
-      'name': 'Friend 3',
-      'status': 'BotherMe Online',
-      'color': Color(0xFFE85BEA),
-    },
-  ];
+  final _messageController = TextEditingController();
+  final _selectedRecipients = <int, String>{};
+  List<Map<String, dynamic>> _friends = [];
+  bool _loading = true;
+  bool _loadFailed = false;
+  bool _sending = false;
 
   @override
   void initState() {
     super.initState();
+    _selectedRecipients[widget.recipientId] = widget.recipientName;
+    _loadFriends();
+  }
 
-    if (widget.initialRecipient != null) {
-      _selectedRecipients.add(widget.initialRecipient!);
-    }
-    if (widget.initialRecipients != null) {
-      _selectedRecipients.addAll(widget.initialRecipients!);
+  Future<void> _loadFriends() async {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    try {
+      final response = await Api.get('/friends') as List<dynamic>;
+      if (!mounted) return;
+      final friends = response.cast<Map<String, dynamic>>();
+      setState(() {
+        _friends = friends;
+        _selectedRecipients.clear();
+        for (final friend in friends) {
+          if (friend['id'] == widget.recipientId) {
+            _selectedRecipients[widget.recipientId] = StatusHelper.displayName(
+              friend,
+            );
+          }
+        }
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loadFailed = true);
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -62,46 +66,73 @@ class _BotherRequestScreenState extends State<BotherRequestScreen> {
     super.dispose();
   }
 
-  void _selectNotificationType(String type) {
+  void _toggleRecipient(int id, String name) {
     setState(() {
-      _notificationType = type;
-    });
-  }
-
-  void _toggleRecipient(String name) {
-    setState(() {
-      if (_selectedRecipients.contains(name)) {
-        _selectedRecipients.remove(name);
+      if (_selectedRecipients.containsKey(id)) {
+        _selectedRecipients.remove(id);
       } else {
-        _selectedRecipients.add(name);
+        _selectedRecipients[id] = name;
       }
     });
   }
 
-  void _sendRequest() {
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _sendRequest() async {
+    if (_sending) return;
     if (_selectedRecipients.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please select at least one recipient.'),
-        ),
-      );
+      _showMessage('Please select at least one recipient.');
+      return;
+    }
+    final message = _messageController.text.trim();
+    if (message.isEmpty) {
+      _showMessage('Please enter a message.');
+      return;
+    }
+    if (message.runes.length > 2000) {
+      _showMessage('Use 2,000 characters or fewer.');
       return;
     }
 
-    if (_messageController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter a message.'),
-        ),
-      );
-      return;
+    setState(() => _sending = true);
+    try {
+      await Api.post('/bothers', {
+        'recipient_ids': _selectedRecipients.keys.toList(),
+        'message': message,
+      });
+      if (!mounted) return;
+      _messageController.clear();
+      setState(_selectedRecipients.clear);
+      _showMessage('Bother request sent!');
+    } on ApiException catch (error) {
+      if (mounted) _showMessage(_sendError(error));
+    } catch (_) {
+      if (mounted) {
+        _showMessage('Could not send the request. Please try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
     }
+  }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Bother request sent!'),
-      ),
-    );
+  String _sendError(ApiException error) {
+    switch (error.statusCode) {
+      case 400:
+        return 'You cannot send a Bother Request to yourself.';
+      case 401:
+        return 'Please sign in again to send a request.';
+      case 403:
+        return 'Choose recipients who are still accepted friends.';
+      case 404:
+        return 'A recipient is no longer available.';
+      case 422:
+        return 'Choose at least one friend and enter a message of up to 2,000 characters.';
+      default:
+        return 'Could not send the request. Please try again.';
+    }
   }
 
   @override
@@ -124,49 +155,37 @@ class _BotherRequestScreenState extends State<BotherRequestScreen> {
       ),
 
       body: ListView(
-        padding: const EdgeInsets.symmetric(
-          horizontal: 20,
-          vertical: 16,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         children: [
           const Text(
             'Notification Type',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w500,
-            ),
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
           ),
 
           const SizedBox(height: 8),
 
           _buildNotificationOption(
-            value: 'individual',
+            selected: true,
             label: 'Individual (notify everyone, send blind)',
           ),
 
           _buildNotificationOption(
-            value: 'group',
-            label: 'Group Send (notify everyone as a group)',
+            selected: false,
+            label: 'Group Send (unavailable)',
           ),
 
           const SizedBox(height: 18),
 
           const Text(
             'Recipients',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w500,
-            ),
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
           ),
 
           const SizedBox(height: 8),
 
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(
-              horizontal: 10,
-              vertical: 10,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
             decoration: BoxDecoration(
               color: const Color(0xFFD9D9D9),
               borderRadius: BorderRadius.circular(6),
@@ -174,7 +193,7 @@ class _BotherRequestScreenState extends State<BotherRequestScreen> {
             child: Text(
               _selectedRecipients.isEmpty
                   ? 'Select recipients'
-                  : _selectedRecipients.join(', '),
+                  : _selectedRecipients.values.join(', '),
               style: TextStyle(
                 fontSize: 12,
                 color: _selectedRecipients.isEmpty
@@ -192,9 +211,16 @@ class _BotherRequestScreenState extends State<BotherRequestScreen> {
               color: const Color(0xFFF2F2F2),
               borderRadius: BorderRadius.circular(8),
             ),
-            child: Column(
-              children: _friends.map(_buildRecipientRow).toList(),
-            ),
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _loadFailed
+                ? TextButton(
+                    onPressed: _loadFriends,
+                    child: const Text('Could not load friends. Retry'),
+                  )
+                : _friends.isEmpty
+                ? const Text('Add a friend to send a Bother Request.')
+                : Column(children: _friends.map(_buildRecipientRow).toList()),
           ),
 
           const SizedBox(height: 18),
@@ -210,16 +236,14 @@ class _BotherRequestScreenState extends State<BotherRequestScreen> {
               children: [
                 const Text(
                   'Message',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
-                  ),
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
                 ),
 
                 const SizedBox(height: 12),
 
                 TextField(
                   controller: _messageController,
+                  readOnly: _sending,
                   maxLines: 8,
                   decoration: InputDecoration(
                     hintText: 'Type your notification message here',
@@ -248,33 +272,8 @@ class _BotherRequestScreenState extends State<BotherRequestScreen> {
                     color: const Color(0xFFD9D9D9),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      value: _sendOption,
-                      isExpanded: true,
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'Schedule Send',
-                          child: Text('Schedule Send'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'Later Today',
-                          child: Text('Later Today'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'Tomorrow',
-                          child: Text('Tomorrow'),
-                        ),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) {
-                          setState(() {
-                            _sendOption = value;
-                          });
-                        }
-                      },
-                    ),
-                  ),
+                  alignment: Alignment.centerLeft,
+                  child: const Text('Scheduling unavailable'),
                 ),
               ),
 
@@ -282,7 +281,10 @@ class _BotherRequestScreenState extends State<BotherRequestScreen> {
 
               Expanded(
                 child: ElevatedButton(
-                  onPressed: _sendRequest,
+                  onPressed:
+                      _sending || _loading || _loadFailed || _friends.isEmpty
+                      ? null
+                      : _sendRequest,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFFD9D9D9),
                     foregroundColor: Colors.black,
@@ -292,7 +294,7 @@ class _BotherRequestScreenState extends State<BotherRequestScreen> {
                       borderRadius: BorderRadius.circular(8),
                     ),
                   ),
-                  child: const Text('Send Now'),
+                  child: Text(_sending ? 'Sending…' : 'Send Now'),
                 ),
               ),
             ],
@@ -300,145 +302,72 @@ class _BotherRequestScreenState extends State<BotherRequestScreen> {
         ],
       ),
 
-      bottomNavigationBar: BottomNavigationBar(
+      bottomNavigationBar: const BotherNavBar(
         currentIndex: 0,
-        type: BottomNavigationBarType.fixed,
-        backgroundColor: const Color(0xFFD9D9D9),
+        navigateOnCurrentTap: true,
+        backgroundColor: Color(0xFFD9D9D9),
         selectedItemColor: Colors.black,
         unselectedItemColor: Colors.black54,
         selectedFontSize: 11,
         unselectedFontSize: 11,
         elevation: 0,
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.home_outlined),
-            label: 'Home',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.people_outline),
-            label: 'Friends',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.message_outlined),
-            label: 'Messages',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.notifications_outlined),
-            label: 'Notifications',
-          ),
-        ],
-        onTap: (index) {
-          if (index == 0) {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(builder: (_) => const HomePage()),
-            );
-          } else if (index == 1) {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(builder: (_) => const FriendsList()),
-            );
-          } else if (index == 2) {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(builder: (_) => const MessagesScreen()),
-            );
-          } else if (index == 3) {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(builder: (_) => const NotificationScreen()),
-            );
-          }
-        },
       ),
     );
   }
 
   Widget _buildNotificationOption({
-    required String value,
+    required bool selected,
     required String label,
   }) {
-    final bool selected = _notificationType == value;
-
-    return InkWell(
-      onTap: () => _selectNotificationType(value),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(
-          children: [
-            Container(
-              width: 18,
-              height: 18,
-              decoration: BoxDecoration(
-                color: selected
-                    ? Colors.black
-                    : const Color(0xFFD9D9D9),
-                shape: BoxShape.circle,
-              ),
-              child: selected
-                  ? const Icon(
-                      Icons.check,
-                      size: 12,
-                      color: Colors.white,
-                    )
-                  : null,
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Container(
+            width: 18,
+            height: 18,
+            decoration: BoxDecoration(
+              color: selected ? Colors.black : const Color(0xFFD9D9D9),
+              shape: BoxShape.circle,
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                label,
-                style: const TextStyle(fontSize: 12),
-              ),
-            ),
-          ],
-        ),
+            child: selected
+                ? const Icon(Icons.check, size: 12, color: Colors.white)
+                : null,
+          ),
+          const SizedBox(width: 12),
+          Expanded(child: Text(label, style: const TextStyle(fontSize: 12))),
+        ],
       ),
     );
   }
 
   Widget _buildRecipientRow(Map<String, dynamic> friend) {
-    final String name = friend['name'];
-    final String status = friend['status'];
-    final Color color = friend['color'];
-    final bool selected = _selectedRecipients.contains(name);
+    final id = friend['id'] as int;
+    final name = StatusHelper.displayName(friend);
+    final apiStatus = friend['status'] as String?;
+    final status = StatusHelper.label(apiStatus);
+    final color = StatusHelper.color(apiStatus);
+    final selected = _selectedRecipients.containsKey(id);
 
     return InkWell(
-      onTap: () => _toggleRecipient(name),
+      onTap: _sending ? null : () => _toggleRecipient(id, name),
       child: Container(
         margin: const EdgeInsets.only(bottom: 6),
-        padding: const EdgeInsets.symmetric(
-          horizontal: 10,
-          vertical: 9,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
         decoration: BoxDecoration(
-          color: selected
-              ? const Color(0xFFC8C8C8)
-              : const Color(0xFFD9D9D9),
+          color: selected ? const Color(0xFFC8C8C8) : const Color(0xFFD9D9D9),
           borderRadius: BorderRadius.circular(6),
-          border: selected
-              ? Border.all(color: Colors.black54)
-              : null,
+          border: selected ? Border.all(color: Colors.black54) : null,
         ),
         child: Row(
           children: [
-            Expanded(
-              child: Text(
-                name,
-                style: const TextStyle(fontSize: 12),
-              ),
-            ),
-            Text(
-              'Last Status: $status',
-              style: const TextStyle(fontSize: 10),
-            ),
+            Expanded(child: Text(name, style: const TextStyle(fontSize: 12))),
+            Text('Last Status: $status', style: const TextStyle(fontSize: 10)),
             const SizedBox(width: 8),
             Container(
               width: 14,
               height: 14,
-              decoration: BoxDecoration(
-                color: color,
-                shape: BoxShape.circle,
-              ),
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
             ),
           ],
         ),
