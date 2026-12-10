@@ -1,6 +1,7 @@
-import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
+
 import '../services/api.dart';
 import '../services/badge_service.dart';
 import '../services/status_helper.dart';
@@ -48,13 +49,12 @@ class FriendsList extends StatefulWidget {
 
   @override
   State<FriendsList> createState() => _FriendsListState();
-
 }
+
 class _FriendsListState extends State<FriendsList> {
   String _query = '';
   bool _loading = true;
   String? _loadError;
-  Timer? _pollTimer;
 
   final TextEditingController _addController = TextEditingController();
   List<Friend> _friends = [];
@@ -65,15 +65,10 @@ class _FriendsListState extends State<FriendsList> {
   void initState() {
     super.initState();
     _loadFriendsData();
-    _pollTimer = Timer.periodic(
-      const Duration(seconds: 3),
-      (_) => _loadFriendsData(silent: true),
-    );
   }
 
   @override
   void dispose() {
-    _pollTimer?.cancel();
     _addController.dispose();
     super.dispose();
   }
@@ -109,14 +104,16 @@ class _FriendsListState extends State<FriendsList> {
         if (req['direction'] == 'incoming') {
           incoming.add(req);
         } else {
-          outgoing.add(Friend(
-            userId: req['user_id'] as int?,
-            username: req['username'] as String?,
-            name: StatusHelper.displayName(req),
-            status: 'Need to accept friend request',
-            online: false,
-            pending: true,
-          ));
+          outgoing.add(
+            Friend(
+              userId: req['user_id'] as int?,
+              username: req['username'] as String?,
+              name: StatusHelper.displayName(req),
+              status: 'Need to accept friend request',
+              online: false,
+              pending: true,
+            ),
+          );
         }
       }
 
@@ -127,7 +124,9 @@ class _FriendsListState extends State<FriendsList> {
         _loading = false;
         _loadError = null;
       });
-      NavBadgeService.instance.setCounts(incomingFriendRequests: incoming.length);
+      NavBadgeService.instance.setCounts(
+        incomingFriendRequests: incoming.length,
+      );
     } catch (e) {
       if (!mounted || silent) return;
       setState(() {
@@ -166,7 +165,8 @@ class _FriendsListState extends State<FriendsList> {
             child: const Text('Cancel'),
           ),
           TextButton(
-            onPressed: () => Navigator.pop(dialogContext, _addController.text.trim()),
+            onPressed: () =>
+                Navigator.pop(dialogContext, _addController.text.trim()),
             child: const Text('Search'),
           ),
         ],
@@ -177,12 +177,13 @@ class _FriendsListState extends State<FriendsList> {
     if (trimmed.isEmpty || !mounted) return;
 
     try {
-      final results = await Api.get('/users/search?q=${Uri.encodeQueryComponent(trimmed)}') as List<dynamic>;
+      final results = await Api.get(
+        '/users/search?q=${Uri.encodeQueryComponent(trimmed)}',
+      ) as List<dynamic>;
       if (!mounted) return;
       if (results.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No users found.')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('No users found.')));
         return;
       }
 
@@ -213,13 +214,14 @@ class _FriendsListState extends State<FriendsList> {
       if (!mounted) return;
       setState(() => _query = '');
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Friend request sent to @${selected['username']}')),
+        SnackBar(
+          content: Text('Friend request sent to @${selected['username']}'),
+        ),
       );
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_extractErrorMessage(e))),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(_extractErrorMessage(e))));
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -230,11 +232,17 @@ class _FriendsListState extends State<FriendsList> {
 
   Future<void> _respondToRequest(int requesterId, bool accept) async {
     try {
-      await Api.post('/friends/requests/$requesterId/${accept ? 'accept' : 'deny'}');
+      await Api.post(
+        '/friends/requests/$requesterId/${accept ? 'accept' : 'deny'}',
+      );
       await _loadFriendsData(silent: true);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(accept ? 'Friend request accepted' : 'Friend request declined')),
+        SnackBar(
+          content: Text(
+            accept ? 'Friend request accepted' : 'Friend request declined',
+          ),
+        ),
       );
     } catch (e) {
       if (!mounted) return;
@@ -261,19 +269,19 @@ class _FriendsListState extends State<FriendsList> {
       memberCount: 2,
       icon: Icons.family_restroom,
       color: Color(0xFF2E8B73),
-      members: [
-        Friend(name: 'Friend 105', status: 'Busy', online: false),
-      ],
+      members: [Friend(name: 'Friend 105', status: 'Busy', online: false)],
     ),
   ];
 
- @override
+  @override
   Widget build(BuildContext context) {
-  final filteredFriends = _friends
-      .where((f) => f.name.toLowerCase().contains(_query.toLowerCase().trim()))
-      .toList();
+    final filteredFriends = _friends
+        .where(
+          (f) => f.name.toLowerCase().contains(_query.toLowerCase().trim()),
+        )
+        .toList();
 
-  return Scaffold(
+    return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
         backgroundColor: Colors.white,
@@ -317,13 +325,20 @@ class _FriendsListState extends State<FriendsList> {
             leading: const CircleAvatar(
               backgroundColor: Color(0xFFE8E0F0),
               radius: 20,
-              child: Icon(Icons.person_add_alt_1, size: 20, color: Color(0xFF6B4FA0)),
+              child: Icon(
+                Icons.person_add_alt_1,
+                size: 20,
+                color: Color(0xFF6B4FA0),
+              ),
             ),
             title: const Text(
               'Add friend',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
             ),
-            subtitle: const Text('Find people by username', style: TextStyle(fontSize: 11)),
+            subtitle: const Text(
+              'Find people by username',
+              style: TextStyle(fontSize: 11),
+            ),
             trailing: const Icon(Icons.chevron_right, color: Colors.grey),
             onTap: _showAddFriendDialog,
           ),
@@ -337,12 +352,18 @@ class _FriendsListState extends State<FriendsList> {
               children: [
                 Text(
                   'Groups (${_groups.length})',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                  ),
                 ),
                 TextButton.icon(
                   onPressed: () {},
                   icon: const Icon(Icons.add, size: 16),
-                  label: const Text('Add group', style: TextStyle(fontSize: 12)),
+                  label: const Text(
+                    'Add group',
+                    style: TextStyle(fontSize: 12),
+                  ),
                   style: TextButton.styleFrom(
                     foregroundColor: const Color(0xFF6B4FA0),
                     visualDensity: VisualDensity.compact,
@@ -362,19 +383,31 @@ class _FriendsListState extends State<FriendsList> {
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(
                 'Friend Requests (${_incomingRequests.length})',
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                ),
               ),
             ),
             ..._incomingRequests.map((req) {
               final requesterId = req['user_id'] as int;
               return ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const CircleAvatar(backgroundColor: Color(0xFFD9D9D9), radius: 20),
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0xFFD9D9D9),
+                  radius: 20,
+                ),
                 title: Text(
                   StatusHelper.displayName(req),
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
                 ),
-                subtitle: Text('@${req['username']}', style: const TextStyle(fontSize: 11)),
+                subtitle: Text(
+                  '@${req['username']}',
+                  style: const TextStyle(fontSize: 11),
+                ),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -394,9 +427,14 @@ class _FriendsListState extends State<FriendsList> {
                         side: const BorderSide(color: Color(0xFF6B4FA0)),
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         minimumSize: const Size(0, 30),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
                       ),
-                      child: const Text('Accept', style: TextStyle(fontSize: 11)),
+                      child: const Text(
+                        'Accept',
+                        style: TextStyle(fontSize: 11),
+                      ),
                     ),
                   ],
                 ),
@@ -411,7 +449,10 @@ class _FriendsListState extends State<FriendsList> {
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(
                 'Sent Requests (${_outgoingRequests.length})',
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                ),
               ),
             ),
             ..._outgoingRequests.map((friend) => _FriendTile(friend: friend)),
@@ -441,7 +482,10 @@ class _FriendsListState extends State<FriendsList> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const Text('Could not load friends.'),
-                    TextButton(onPressed: _loadFriendsData, child: const Text('Retry')),
+                    TextButton(
+                      onPressed: _loadFriendsData,
+                      child: const Text('Retry'),
+                    ),
                   ],
                 ),
               ),
@@ -450,7 +494,10 @@ class _FriendsListState extends State<FriendsList> {
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 24),
               child: Center(
-                child: Text('No friends found', style: TextStyle(color: Colors.grey)),
+                child: Text(
+                  'No friends found',
+                  style: TextStyle(color: Colors.grey),
+                ),
               ),
             )
           else
@@ -481,7 +528,9 @@ class _FriendTile extends StatelessWidget {
               width: 12,
               height: 12,
               decoration: BoxDecoration(
-                color: friend.statusColor ?? (friend.online ? Colors.green : Colors.grey),
+                color:
+                    friend.statusColor ??
+                    (friend.online ? Colors.green : Colors.grey),
                 shape: BoxShape.circle,
                 border: Border.all(color: Colors.white, width: 2),
               ),
@@ -504,9 +553,8 @@ class _FriendTile extends StatelessWidget {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => BotherRequestScreen(
-                      initialRecipient: friend.name,
-                    ),
+                    builder: (_) =>
+                        BotherRequestScreen(initialRecipient: friend.name),
                   ),
                 );
               },
@@ -515,7 +563,9 @@ class _FriendTile extends StatelessWidget {
                 side: const BorderSide(color: Color(0xFF6B4FA0)),
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 minimumSize: const Size(0, 30),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
               ),
               child: const Text('Bother', style: TextStyle(fontSize: 11)),
             ),
@@ -569,7 +619,10 @@ class _GroupTile extends StatelessWidget {
                       Expanded(
                         child: Text(
                           group.name,
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
                         ),
                       ),
                       OutlinedButton.icon(
@@ -579,19 +632,29 @@ class _GroupTile extends StatelessWidget {
                             context,
                             MaterialPageRoute(
                               builder: (_) => BotherRequestScreen(
-                                initialRecipients: group.members.map((f) => f.name).toList(),
+                                initialRecipients: group.members
+                                    .map((f) => f.name)
+                                    .toList(),
                               ),
                             ),
                           );
                         },
-                        icon: const Icon(Icons.notifications_active_outlined, size: 15),
-                        label: const Text('Mass Bother', style: TextStyle(fontSize: 12)),
+                        icon: const Icon(
+                          Icons.notifications_active_outlined,
+                          size: 15,
+                        ),
+                        label: const Text(
+                          'Mass Bother',
+                          style: TextStyle(fontSize: 12),
+                        ),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: group.color,
                           side: BorderSide(color: group.color),
                           padding: const EdgeInsets.symmetric(horizontal: 12),
                           minimumSize: const Size(0, 32),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
                         ),
                       ),
                     ],
@@ -605,7 +668,9 @@ class _GroupTile extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     children: [
                       const SizedBox(height: 4),
-                      ...group.members.map((friend) => _FriendTile(friend: friend)),
+                      ...group.members.map(
+                        (friend) => _FriendTile(friend: friend),
+                      ),
                     ],
                   ),
                 ),
@@ -623,9 +688,7 @@ class _GroupTile extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: ListTile(
         tileColor: group.color.withValues(alpha: 0.08),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         leading: CircleAvatar(
           backgroundColor: group.color.withValues(alpha: 0.18),
           radius: 20,

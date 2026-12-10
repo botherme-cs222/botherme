@@ -1,6 +1,6 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+
 import '../services/api.dart';
 import '../services/badge_service.dart';
 import '../services/status_helper.dart';
@@ -12,9 +12,7 @@ class HomePage extends StatefulWidget {
 
   /// Filters raw `/friends` entries to those not on "Do Not BotherMe" (`dnd`)
   /// and formats them for the main page's available-friends list.
-  static List<Map<String, String>> availableFriendsFrom(
-    List<dynamic> results,
-  ) {
+  static List<Map<String, String>> availableFriendsFrom(List<dynamic> results) {
     return results
         .map((raw) => Map<String, dynamic>.from(raw as Map))
         .where((user) => StatusHelper.isAvailable(user['status'] as String?))
@@ -37,7 +35,6 @@ class _HomePageState extends State<HomePage> {
   String? _displayName;
   bool _hasFriends = false;
   List<Map<String, String>> _availableFriends = [];
-  Timer? _pollTimer;
 
   @override
   void initState() {
@@ -45,16 +42,6 @@ class _HomePageState extends State<HomePage> {
     _displayName = _nonEmpty(_safeCurrentDisplayName());
     _loadUserName();
     _loadFriends();
-    _pollTimer = Timer.periodic(
-      const Duration(seconds: 3),
-      (_) => _loadFriends(),
-    );
-  }
-
-  @override
-  void dispose() {
-    _pollTimer?.cancel();
-    super.dispose();
   }
 
   String? _nonEmpty(String? value) {
@@ -74,7 +61,8 @@ class _HomePageState extends State<HomePage> {
     try {
       final me = await Api.fetchMe();
       if (!mounted || me == null) return;
-      final name = _nonEmpty(me['full_name'] as String?) ??
+      final name =
+          _nonEmpty(me['full_name'] as String?) ??
           _nonEmpty(_safeCurrentDisplayName()) ??
           _nonEmpty(me['username'] as String?);
       final statusLabel = StatusHelper.label(me['status'] as String?);
@@ -114,9 +102,8 @@ class _HomePageState extends State<HomePage> {
       setState(() {
         _selectedStatus = previous;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not update status: $e')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Could not update status: $e')));
     }
   }
 
@@ -142,20 +129,14 @@ class _HomePageState extends State<HomePage> {
         actions: [
           IconButton(
             tooltip: 'Log out',
-            icon: const Icon(
-              Icons.logout,
-              color: Colors.black,
-              size: 20,
-            ),
+            icon: const Icon(Icons.logout, color: Colors.black, size: 20),
             onPressed: () async {
               NavBadgeService.instance.reset();
               await FirebaseAuth.instance.signOut();
               if (context.mounted) {
                 Navigator.pushAndRemoveUntil(
                   context,
-                  MaterialPageRoute(
-                    builder: (_) => const LoginScreen(),
-                  ),
+                  MaterialPageRoute(builder: (_) => const LoginScreen()),
                   (route) => false,
                 );
               }
@@ -165,17 +146,11 @@ class _HomePageState extends State<HomePage> {
       ),
 
       body: ListView(
-        padding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 12,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         children: [
           Text(
             'Welcome Back, ${_displayName ?? 'User'}!',
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-            ),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
 
           const SizedBox(height: 12),
@@ -195,10 +170,7 @@ class _HomePageState extends State<HomePage> {
               children: [
                 const Text(
                   "Check out who's available:",
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                 ),
 
                 const SizedBox(height: 10),
@@ -254,10 +226,7 @@ class _HomePageState extends State<HomePage> {
                 const Expanded(
                   child: Text(
                     'Set Your Status',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
                   ),
                 ),
                 Icon(
@@ -288,10 +257,7 @@ class _HomePageState extends State<HomePage> {
       onTap: () => _updateStatus(status),
       child: Container(
         margin: const EdgeInsets.only(bottom: 6),
-        padding: const EdgeInsets.symmetric(
-          horizontal: 10,
-          vertical: 10,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
         decoration: BoxDecoration(
           color: const Color(0xFFD9D9D9),
           borderRadius: BorderRadius.circular(6),
@@ -327,10 +293,7 @@ class _HomePageState extends State<HomePage> {
 
     return Container(
       margin: const EdgeInsets.only(bottom: 7),
-      padding: const EdgeInsets.symmetric(
-        horizontal: 10,
-        vertical: 9,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
       decoration: BoxDecoration(
         color: const Color(0xFFD9D9D9),
         borderRadius: BorderRadius.circular(6),
@@ -351,10 +314,7 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(height: 2),
                 Text(
                   status,
-                  style: const TextStyle(
-                    fontSize: 10,
-                    color: Colors.black87,
-                  ),
+                  style: const TextStyle(fontSize: 10, color: Colors.black87),
                 ),
               ],
             ),
