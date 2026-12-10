@@ -132,3 +132,26 @@ class FriendRequestPublic(SQLModel):
     status: str
     direction: Literal["incoming", "outgoing"]
     created_at: datetime
+
+
+class BotherCreate(SQLModel):
+    recipient_ids: list[int] = Field(min_length=1)
+    message: str = Field(min_length=1, max_length=2000)
+
+
+class BotherPublic(SQLModel):
+    id: int
+    sender_id: int
+    message: str
+    created_at: datetime
+    scheduled_at: Optional[datetime] = None
+
+
+class BotherSent(BotherPublic):
+    recipient_ids: list[int]
+
+
+class BotherInboxEntry(BotherPublic):
+    sender_username: str
+    sender_full_name: Optional[str] = None
+    read_at: Optional[datetime] = None

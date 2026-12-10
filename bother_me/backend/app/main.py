@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect, text
 
 from .db import engine
-from .routers import friends, messages, users
+from .routers import bothers, friends, messages, users
 
 
 def _ensure_messages_read_at():
@@ -34,6 +34,7 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 app.include_router(users.router)
 app.include_router(friends.router)
 app.include_router(messages.router)
+app.include_router(bothers.router)
 
 
 @app.get("/health")
