@@ -13,10 +13,7 @@ import 'package:http/http.dart' as http;
 class Api {
   /// Android emulators reach your computer at 10.0.2.2; iOS simulator/web use localhost.
   /// For a physical phone, change this to your computer's LAN IP (e.g. http://192.168.1.20:8000).
-  static String get baseUrl {
-    if (!kIsWeb && Platform.isAndroid) return 'http://10.0.2.2:8000';
-    return 'http://localhost:8000';
-  }
+  static String get baseUrl => 'https://echo-venus-mankind.ngrok-free.dev';
 
   static Future<Map<String, String>> _headers() async {
     final token = await FirebaseAuth.instance.currentUser?.getIdToken();

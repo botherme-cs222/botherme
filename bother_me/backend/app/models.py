@@ -155,3 +155,20 @@ class BotherInboxEntry(BotherPublic):
     sender_username: str
     sender_full_name: Optional[str] = None
     read_at: Optional[datetime] = None
+
+
+class GroupCreate(SQLModel):
+    name: str = Field(min_length=1, max_length=100)
+    member_ids: list[int] = Field(min_length=1)
+
+
+class GroupUpdate(SQLModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    member_ids: Optional[list[int]] = Field(default=None, min_length=1)
+
+
+class GroupPublic(SQLModel):
+    id: int
+    name: str
+    members: list[UserPublic]
+    created_at: datetime
