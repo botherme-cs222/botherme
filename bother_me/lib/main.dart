@@ -1,6 +1,7 @@
+import 'dart:async';
+
 import 'package:bother_me/pages/login.dart';
 import 'package:bother_me/services/firebase_messaging_service.dart';
-import 'package:bother_me/services/local_notifications_service.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
@@ -11,11 +12,7 @@ void main() async {
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
-  final localNotificationsService = LocalNotificationsService.instance();
-  await localNotificationsService.init();
-
-  final firebaseMessagingService = FirebaseMessagingService.instance();
-  firebaseMessagingService.init(localNotificationsService: localNotificationsService);
+  unawaited(FirebaseMessagingService.instance().init());
 
   runApp(const MaterialApp(
     debugShowCheckedModeBanner: false,

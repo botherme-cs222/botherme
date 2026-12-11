@@ -36,6 +36,31 @@ uvicorn app.main:app --reload
 
 Open **http://localhost:8000/docs** to see and try every endpoint.
 
+### Bother push notifications
+
+The API stores each signed-in Android/iOS installation's Firebase Installation ID in
+`push_devices`. After committing a bother, it sends an FCM notification to the
+recipients' registered devices. Push failures do not roll back the bother.
+Existing bothers appear in Messages, and their read status is shared with
+Notifications. Restart FastAPI to apply the additive database changes to an
+existing database. Keep the existing PostgreSQL volume.
+
+1. Install the updated backend requirements. Enable the Firebase Cloud Messaging
+   API for the app's Firebase project and give the backend identity permission to
+   send FCM messages. Set `FCM_ENABLED=true` on the FastAPI host. Firebase Admin
+   uses Application Default Credentials. On a local host using a service-account
+   file, set `GOOGLE_APPLICATION_CREDENTIALS` in the server process environment to
+   that file's absolute path. Keep the file outside version control.
+2. For iOS, enable Push Notifications on the Apple App ID, use an APNs-capable
+   provisioning profile, and upload the APNs authentication key for the iOS app
+   to Firebase Console → Project Settings → Cloud Messaging. The Xcode target
+   includes the push entitlement. See the [Firebase Flutter setup guide](https://firebase.google.com/docs/cloud-messaging/flutter/get-started).
+3. Rebuild both apps against the updated API. Sign in as two accepted friends on
+   separate devices and allow notifications for the recipient. Send a bother
+   with the recipient app in the background and again in the foreground. Verify
+   the push, the conversation entry, and that opening the bother from either
+   Notifications or Messages clears its unread state in both.
+
 ### Testing without the app
 With `DEV_AUTH=true` in `.env`, click **Authorize** in `/docs` and enter `dev:seed-alice` (or `dev:seed-bob`, `dev:seed-cara`, `dev:seed-dev`). You're now acting as that seed user. Never turn this on for a deployed server.
 
@@ -118,4 +143,4 @@ Base URL: Android emulator → `10.0.2.2:8000`, iOS simulator → `localhost:800
 
 - The DB password in `.env` is local-only and not a secret.
 - Verifying Firebase tokens needs only the public project ID, so there's no key file.
-- Later, push notifications (FCM) will need a Firebase service-account JSON. Share it privately, save it as `bother_me/backend/firebase-key.json` (already git-ignored), and **never commit it**.
+- Firebase Admin credentials for push delivery belong on the backend host. Never include credentials in the Flutter app or commit them to Git.

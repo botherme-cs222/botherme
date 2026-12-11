@@ -39,7 +39,7 @@ class _IndividualMessagesScreenState extends State<IndividualMessagesScreen> {
 
   Future<List<dynamic>> _loadMessages() async {
     final list = await Api.get('/messages/${widget.recipientId}') as List<dynamic>;
-    NavBadgeService.instance.refresh();
+    NavBadgeService.instance.refresh(afterCurrent: true);
     return list;
   }
 

@@ -15,6 +15,12 @@ CREATE TABLE users (
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE TABLE push_devices (
+  fid      TEXT PRIMARY KEY,
+  user_id  INT NOT NULL REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX ix_push_devices_user_id ON push_devices (user_id);
+
 -- One row per friend request. accepted = true means they are friends.
 -- Query both directions (requester OR addressee) to find someone's friends.
 CREATE TABLE friendships (

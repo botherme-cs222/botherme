@@ -6,6 +6,7 @@ we never call create_all). The other classes are request/response shapes for the
 from datetime import datetime, timezone
 from typing import Literal, Optional
 
+from pydantic import Field as ValidationField
 from sqlmodel import Field, SQLModel
 
 Status = Literal["irl", "online", "anywhere", "dnd"]
@@ -26,6 +27,12 @@ class User(SQLModel, table=True):
     email: str
     status: str = "anywhere"
     created_at: datetime = Field(default_factory=utcnow)
+
+
+class PushDevice(SQLModel, table=True):
+    __tablename__ = "push_devices"
+    fid: str = Field(primary_key=True)
+    user_id: int = Field(foreign_key="users.id", ondelete="CASCADE", index=True)
 
 
 class Friendship(SQLModel, table=True):
@@ -81,6 +88,10 @@ class Message(SQLModel, table=True):
 
 # ---------- API request/response shapes ----------
 
+class PushDeviceRegistration(SQLModel):
+    fid: str = ValidationField(min_length=1, max_length=255, pattern=r"^[A-Za-z0-9_-]+$")
+
+
 class UserPublic(SQLModel):
     id: int
     username: str
@@ -105,6 +116,7 @@ class MessageCreate(SQLModel):
 
 class MessagePublic(SQLModel):
     id: int
+    is_bother: bool = False
     sender_id: int
     recipient_id: int
     body: str

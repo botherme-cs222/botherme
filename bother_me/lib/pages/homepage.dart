@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../services/api.dart';
 import '../services/badge_service.dart';
+import '../services/firebase_messaging_service.dart';
 import '../services/status_helper.dart';
 import '../widgets/bother_nav_bar.dart';
 import 'login.dart';
@@ -61,6 +62,8 @@ class _HomePageState extends State<HomePage> {
     try {
       final me = await Api.fetchMe();
       if (!mounted || me == null) return;
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid != null) FirebaseMessagingService.instance().startSession(uid);
       final name =
           _nonEmpty(me['full_name'] as String?) ??
           _nonEmpty(_safeCurrentDisplayName()) ??
@@ -132,6 +135,7 @@ class _HomePageState extends State<HomePage> {
             icon: const Icon(Icons.logout, color: Colors.black, size: 20),
             onPressed: () async {
               NavBadgeService.instance.reset();
+              await FirebaseMessagingService.instance().endSession();
               await FirebaseAuth.instance.signOut();
               if (context.mounted) {
                 Navigator.pushAndRemoveUntil(
