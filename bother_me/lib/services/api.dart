@@ -1,8 +1,8 @@
 import 'dart:convert';
-import 'dart:io' show Platform;
+// import 'dart:io' show Platform;
 
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+// import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 
 /// Tiny client for the BotherMe FastAPI backend (see bother_me/backend/README.md).
@@ -13,10 +13,11 @@ import 'package:http/http.dart' as http;
 class Api {
   /// Android emulators reach your computer at 10.0.2.2; iOS simulator/web use localhost.
   /// For a physical phone, change this to your computer's LAN IP (e.g. http://192.168.1.20:8000).
-  static String get baseUrl {
-    if (!kIsWeb && Platform.isAndroid) return 'http://10.0.2.2:8000';
-    return 'http://localhost:8000';
-  }
+  static String get baseUrl => 'https://echo-venus-mankind.ngrok-free.dev';
+  // static String get baseUrl {
+  //   if (!kIsWeb && Platform.isAndroid) return 'http://10.0.2.2:8000';
+  //   return 'http://localhost:8000';
+  // }
 
   static Future<Map<String, String>> _headers() async {
     final token = await FirebaseAuth.instance.currentUser?.getIdToken();
@@ -40,6 +41,14 @@ class Api {
       Uri.parse('$baseUrl$path'),
       headers: await _headers(),
       body: jsonEncode(body ?? {})));
+
+  static Future<dynamic> put(String path, Object body) async => _handle(
+    await http.put(
+      Uri.parse('$baseUrl$path'),
+      headers: await _headers(),
+      body: jsonEncode(body),
+    ),
+  );
 
   static Future<dynamic> patch(String path, Object body) async => _handle(await http.patch(
       Uri.parse('$baseUrl$path'),
