@@ -19,6 +19,7 @@ class _IndividualMessagesScreenState extends State<IndividualMessagesScreen> {
   late Future<List<dynamic>> _messages;
   bool _sending = false;
   int? _currentUserId;
+  bool _isFriend = true;
 
   @override
   void initState() {
@@ -27,8 +28,12 @@ class _IndividualMessagesScreenState extends State<IndividualMessagesScreen> {
   }
 
   Future<List<dynamic>> _initializeConversation() async {
-    final me = await Api.get('/users/me') as Map<String, dynamic>;
+    final results = await Future.wait([Api.get('/users/me'), Api.get('/friends')]);
+    final me = results[0] as Map<String, dynamic>;
+    final friends = results[1] as List<dynamic>;
     _currentUserId = me['id'] as int;
+    final isFriend = friends.any((f) => (f as Map)['id'] == widget.recipientId);
+    if (mounted) setState(() => _isFriend = isFriend);
     return _loadMessages();
   }
 
@@ -52,6 +57,13 @@ class _IndividualMessagesScreenState extends State<IndividualMessagesScreen> {
               duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
         }
       });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      if (e.statusCode == 403) {
+        setState(() => _isFriend = false);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Message could not be sent: $e')));
+      }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Message could not be sent: $e')));
     } finally {
@@ -101,7 +113,19 @@ class _IndividualMessagesScreenState extends State<IndividualMessagesScreen> {
             },
           ),
         ),
-        SafeArea(top: false, child: Container(
+        SafeArea(top: false, child: !_isFriend ? Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          color: const Color(0xFFEDEDED),
+          child: Row(children: [
+            const Icon(Icons.lock_outline, size: 18, color: Colors.grey),
+            const SizedBox(width: 10),
+            Expanded(child: Text(
+              "You are no longer friends with ${widget.friendName}, so you can't message them.",
+              style: const TextStyle(fontSize: 13, color: Colors.black54),
+            )),
+          ]),
+        ) : Container(
           padding: const EdgeInsets.fromLTRB(12, 9, 8, 9), color: Colors.white,
           child: Row(children: [
             Expanded(child: TextField(
