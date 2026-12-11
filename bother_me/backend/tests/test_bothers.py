@@ -1,15 +1,18 @@
 import unittest
+from unittest.mock import patch
 
 from fastapi import Header, HTTPException
 from fastapi.testclient import TestClient
+from firebase_admin import messaging
 from sqlalchemy import event, func
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 
+from app import push
 from app.auth import get_firebase_claims
 from app.db import get_session
 from app.main import app
-from app.models import Bother, BotherRecipient, Friendship, User
+from app.models import Bother, BotherRecipient, Friendship, PushDevice, User
 
 
 class BotherRoutesTest(unittest.TestCase):
@@ -143,6 +146,107 @@ class BotherRoutesTest(unittest.TestCase):
         self.assertEqual(self.inbox("bob")[0]["read_at"], read_at)
         self.assertEqual(self.unread("bob"), 0)
         self.assertEqual(self.unread("carol"), 1)
+
+    def test_bothers_appear_in_conversations_with_shared_read_status(self):
+        first = self.send([2, 3], "Want to study?").json()
+        self.client.post(
+            "/messages", json={"recipient_id": 2, "body": "Direct message"},
+            headers=self.headers("alice"),
+        )
+        second = self.send([2], "How about now?").json()
+
+        def messages_get(path, uid):
+            response = self.client.get(path, headers=self.headers(uid))
+            self.assertEqual(response.status_code, 200, response.text)
+            return response.json()
+
+        bob = messages_get("/messages", "bob")[0]
+        self.assertEqual(bob["last_message"], "alice bothered you: How about now?")
+        self.assertEqual(bob["unread_count"], 3)
+        self.assertEqual(messages_get("/messages/unread-count", "bob")["unread_count"], 3)
+        self.assertEqual(messages_get("/messages", "dave"), [])
+
+        self.assertEqual(self.mark_read("bob", first["id"]).status_code, 200)
+        self.assertEqual(messages_get("/messages/unread-count", "bob")["unread_count"], 2)
+        thread = messages_get("/messages/1", "bob")
+        self.assertEqual([entry["body"] for entry in thread], [
+            "alice bothered you: Want to study?",
+            "Direct message",
+            "alice bothered you: How about now?",
+        ])
+        self.assertEqual([entry["is_bother"] for entry in thread], [True, False, True])
+        self.assertEqual(thread[-1]["id"], second["id"])
+        self.assertTrue(all(entry["read_at"] is not None for entry in thread))
+        self.assertEqual(self.unread("bob"), 0)
+        self.assertEqual(self.unread("carol"), 1)
+        self.assertEqual(messages_get("/messages/unread-count", "bob")["unread_count"], 0)
+        self.assertEqual(
+            messages_get("/messages/2", "alice")[-1]["body"],
+            "You bothered them: How about now?",
+        )
+
+    def test_push_is_queued_after_commit_for_the_actual_recipients(self):
+        def check_commit(bother_id, recipient_ids):
+            self.assertEqual(recipient_ids, [2, 3])
+            with Session(self.engine) as session:
+                self.assertIsNotNone(session.get(Bother, bother_id))
+                for recipient_id in recipient_ids:
+                    self.assertIsNotNone(session.get(BotherRecipient, (bother_id, recipient_id)))
+
+        with patch("app.routers.bothers.send_bother_push", side_effect=check_commit) as send:
+            self.assertEqual(self.send([2, 3, 2]).status_code, 201)
+            self.assertEqual(self.send([2, 4]).status_code, 403)
+            send.assert_called_once()
+
+    def test_push_device_follows_signed_in_account_and_cannot_be_removed_by_others(self):
+        path = "/users/me/push-devices"
+        self.assertEqual(self.client.put(path, json={"fid": "test-fid"}).status_code, 401)
+        registration = {"fid": "test-fid", "user_id": 4}
+        for uid in ("alice", "alice", "bob"):
+            response = self.client.put(path, json=registration, headers=self.headers(uid))
+            self.assertEqual(response.status_code, 204, response.text)
+        self.assertEqual(
+            self.client.delete(f"{path}/test-fid", headers=self.headers("alice")).status_code, 204
+        )
+        with Session(self.engine) as session:
+            self.assertEqual(session.get(PushDevice, "test-fid").user_id, 2)
+        self.assertEqual(
+            self.client.delete(f"{path}/test-fid", headers=self.headers("bob")).status_code, 204
+        )
+        with Session(self.engine) as session:
+            self.assertIsNone(session.get(PushDevice, "test-fid"))
+
+    def test_push_sends_to_recipient_devices_and_prunes_unregistered_installations(self):
+        with Session(self.engine) as session:
+            session.add_all([
+                PushDevice(fid="bob-live", user_id=2),
+                PushDevice(fid="bob-stale", user_id=2),
+                PushDevice(fid="carol-device", user_id=3),
+            ])
+            session.commit()
+
+        sent_fids = set()
+
+        def send(message, app):
+            sent_fids.add(message.fid)
+            self.assertEqual(message.data, {"type": "bother", "bother_id": "10"})
+            self.assertIsNotNone(message.notification)
+            if message.fid == "bob-stale":
+                raise messaging.UnregisteredError("Installation no longer registered")
+
+        with (
+            patch.object(push, "engine", self.engine),
+            patch.object(push.settings, "fcm_enabled", True),
+            patch.object(push, "_firebase_app"),
+            patch.object(push.messaging, "send", side_effect=send),
+        ):
+            push.send_bother_push(10, [2])
+
+        self.assertEqual(sent_fids, {"bob-live", "bob-stale"})
+        with Session(self.engine) as session:
+            self.assertIsNone(session.get(PushDevice, "bob-stale"))
+            self.assertIsNotNone(session.get(PushDevice, "bob-live"))
+            self.assertIsNotNone(session.get(PushDevice, "carol-device"))
 
     def test_routes_require_authentication(self):
         for method, path in (

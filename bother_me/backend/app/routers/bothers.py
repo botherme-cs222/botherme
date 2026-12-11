@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy import func, or_, update
 from sqlmodel import Session, select
 
@@ -9,12 +9,15 @@ from ..models import (
     Friendship, User, utcnow,
 )
 
+from ..push import send_bother_push
+
 router = APIRouter(prefix="/bothers", tags=["bothers"])
 
 
 @router.post("", response_model=BotherSent, status_code=201)
 def send_bother(
     body: BotherCreate,
+    background_tasks: BackgroundTasks,
     me: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
@@ -55,6 +58,7 @@ def send_bother(
     ])
     result = BotherSent(**bother.model_dump(exclude={"group_id"}), recipient_ids=recipient_ids)
     session.commit()
+    background_tasks.add_task(send_bother_push, result.id, recipient_ids)
     return result
 
 

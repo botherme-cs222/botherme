@@ -14,6 +14,7 @@ class NotificationScreen extends StatefulWidget {
 class _NotificationScreenState extends State<NotificationScreen> {
   late Future<List<Map<String, dynamic>>> _inbox;
   final _markingRead = <int>{};
+  final _readEntries = <int>{};
 
   @override
   void initState() {
@@ -41,8 +42,12 @@ class _NotificationScreenState extends State<NotificationScreen> {
     try {
       await Api.patch('/bothers/$id/read', {});
       NavBadgeService.instance.refresh(afterCurrent: true);
-      if (mounted) await _refreshInbox();
-    } catch (_) {
+      if (mounted) setState(() => _readEntries.add(id));
+    } catch (error) {
+      debugPrint(
+        'Could not mark bother $id as read: ${error.runtimeType}'
+        '${error is ApiException ? ' (${error.statusCode})' : ''}',
+      );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Could not mark the request as read.')),
@@ -63,7 +68,8 @@ class _NotificationScreenState extends State<NotificationScreen> {
 
   Widget _buildEntry(BuildContext context, Map<String, dynamic> entry) {
     final name = (entry['sender_full_name'] as String?)?.trim();
-    final unread = entry['read_at'] == null;
+    final id = entry['id'] as int;
+    final unread = entry['read_at'] == null && !_readEntries.contains(id);
     return ListTile(
       leading: CircleAvatar(
         backgroundColor: const Color(0xFFD9D9D9),
@@ -88,7 +94,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
         style: const TextStyle(fontSize: 9, color: Colors.grey),
       ),
       dense: true,
-      onTap: unread ? () => _markRead(entry['id'] as int) : null,
+      onTap: unread ? () => _markRead(id) : null,
     );
   }
 
