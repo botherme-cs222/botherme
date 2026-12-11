@@ -151,3 +151,26 @@ def deny_friend_request(
 
     session.delete(friendship)
     session.commit()
+
+
+@router.delete("/{friend_id}", status_code=204)
+def remove_friend(
+    friend_id: int,
+    me: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """Remove an accepted friend, regardless of who sent the original request."""
+    friendship = session.exec(
+        select(Friendship).where(
+            Friendship.accepted == True,  # noqa: E712
+            or_(
+                (Friendship.requester_id == me.id) & (Friendship.addressee_id == friend_id),
+                (Friendship.requester_id == friend_id) & (Friendship.addressee_id == me.id),
+            ),
+        )
+    ).first()
+    if friendship is None:
+        raise HTTPException(404, "Friendship not found")
+
+    session.delete(friendship)
+    session.commit()

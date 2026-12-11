@@ -616,6 +616,48 @@ class _FriendsListState extends State<FriendsList> {
     }
   }
 
+  Future<void> _removeFriend(Friend friend) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Remove ${friend.name}?'),
+        content: const Text(
+          'They will be removed from your friends list and you will no longer be able to bother each other.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await Api.delete('/friends/${friend.userId}');
+      await _loadFriendsData(silent: true);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Removed ${friend.name} from friends')),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(_extractErrorMessage(e))));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not remove friend: $e')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final filteredFriends = _friends
@@ -843,7 +885,13 @@ class _FriendsListState extends State<FriendsList> {
               ),
             )
           else
-            ...filteredFriends.map((friend) => _FriendTile(friend: friend)),
+            ...filteredFriends.map(
+              (friend) => _FriendTile(
+                friend: friend,
+                onRemove:
+                    friend.userId == null ? null : () => _removeFriend(friend),
+              ),
+            ),
         ],
       ),
       bottomNavigationBar: const BotherNavBar(currentIndex: 1),
@@ -853,8 +901,9 @@ class _FriendsListState extends State<FriendsList> {
 
 class _FriendTile extends StatelessWidget {
   final Friend friend;
+  final VoidCallback? onRemove;
 
-  const _FriendTile({required this.friend});
+  const _FriendTile({required this.friend, this.onRemove});
 
   @override
   Widget build(BuildContext context) {
@@ -890,31 +939,52 @@ class _FriendTile extends StatelessWidget {
               'Pending',
               style: TextStyle(fontSize: 11, color: Colors.grey),
             )
-          : OutlinedButton(
-              onPressed: friend.userId == null
-                  ? null
-                  : () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => BotherRequestScreen(
-                            recipientId: friend.userId!,
-                            recipientName: friend.name,
-                          ),
-                        ),
-                      );
-                    },
-              style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFF6B4FA0),
-                side: const BorderSide(color: Color(0xFF6B4FA0)),
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                minimumSize: const Size(0, 30),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-              ),
-              child: const Text('Bother', style: TextStyle(fontSize: 11)),
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _botherButton(context),
+                if (onRemove != null)
+                  PopupMenuButton<String>(
+                    tooltip: 'More options',
+                    icon: const Icon(Icons.more_vert, size: 20),
+                    onSelected: (_) => onRemove!(),
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(
+                        value: 'remove',
+                        child: Text('Remove friend'),
+                      ),
+                    ],
+                  ),
+              ],
             ),
+    );
+  }
+
+  Widget _botherButton(BuildContext context) {
+    return OutlinedButton(
+      onPressed: friend.userId == null
+          ? null
+          : () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => BotherRequestScreen(
+                    recipientId: friend.userId!,
+                    recipientName: friend.name,
+                  ),
+                ),
+              );
+            },
+      style: OutlinedButton.styleFrom(
+        foregroundColor: const Color(0xFF6B4FA0),
+        side: const BorderSide(color: Color(0xFF6B4FA0)),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        minimumSize: const Size(0, 30),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+      ),
+      child: const Text('Bother', style: TextStyle(fontSize: 11)),
     );
   }
 }
