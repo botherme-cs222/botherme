@@ -4,7 +4,7 @@ from sqlmodel import Session, select
 
 from ..auth import get_current_user
 from ..db import get_session
-from ..models import ConversationPublic, Message, MessageCreate, MessagePublic, User, utcnow
+from ..models import ConversationPublic, Friendship, Message, MessageCreate, MessagePublic, User, utcnow
 
 router = APIRouter(prefix="/messages", tags=["messages"])
 
@@ -115,6 +115,18 @@ def send_message(
         raise HTTPException(400, "You cannot message yourself")
     if session.get(User, body.recipient_id) is None:
         raise HTTPException(404, "Recipient not found")
+
+    friendship = session.exec(
+        select(Friendship).where(
+            Friendship.accepted == True,  # noqa: E712
+            or_(
+                (Friendship.requester_id == me.id) & (Friendship.addressee_id == body.recipient_id),
+                (Friendship.requester_id == body.recipient_id) & (Friendship.addressee_id == me.id),
+            ),
+        )
+    ).first()
+    if friendship is None:
+        raise HTTPException(403, "You can only message friends")
 
     message = Message(sender_id=me.id, recipient_id=body.recipient_id, body=text)
     session.add(message)
