@@ -39,7 +39,7 @@ class FirebaseMessagingService with WidgetsBindingObserver {
         debugPrint('Push registration event failed: ${error.runtimeType}');
       },
     );
-    FirebaseMessaging.onMessage.listen(_showForegroundBother);
+    FirebaseMessaging.onMessage.listen(_showForegroundNotification);
     try {
       if (_isIOS) {
         await messaging.setForegroundNotificationPresentationOptions(
@@ -155,8 +155,8 @@ class FirebaseMessagingService with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _showForegroundBother(RemoteMessage message) async {
-    if (message.data['type'] != 'bother' || _activeUid == null) return;
+  Future<void> _showForegroundNotification(RemoteMessage message) async {
+    if (_activeUid == null) return;
     unawaited(NavBadgeService.instance.refresh(afterCurrent: true));
     final notification = message.notification;
     if (_isIOS || notification == null) return;

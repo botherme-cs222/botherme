@@ -1,10 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy import or_
 from sqlmodel import Session, select
 
 from ..auth import get_current_user
 from ..db import get_session
 from ..models import FriendRequestCreate, FriendRequestPublic, Friendship, User, UserPublic
+from ..push import send_friend_request_push
 
 router = APIRouter(prefix="/friends", tags=["friends"])
 
@@ -71,6 +72,7 @@ def list_friend_requests(
 @router.post("/requests", response_model=FriendRequestPublic, status_code=201)
 def send_friend_request(
     body: FriendRequestCreate,
+    background_tasks: BackgroundTasks,
     me: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
@@ -102,6 +104,9 @@ def send_friend_request(
     session.add(friendship)
     session.commit()
     session.refresh(friendship)
+
+    sender_name = (me.full_name or "").strip() or me.username
+    background_tasks.add_task(send_friend_request_push, me.id, sender_name, body.addressee_id)
     return _to_request_public(target, friendship, "outgoing")
 
 

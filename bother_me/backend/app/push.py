@@ -65,3 +65,81 @@ def send_bother_push(bother_id: int, recipient_ids: list[int]):
                 log.warning("FCM delivery failed for bother %s (%s)", bother_id, type(exc).__name__)
     except Exception:
         log.exception("Could not send push notifications for bother %s", bother_id)
+
+
+def send_message_push(sender_id: int, sender_name: str, recipient_id: int, message_body: str):
+    if not settings.fcm_enabled:
+        return
+
+    try:
+        with Session(engine) as session:
+            devices = session.exec(
+                select(PushDevice.fid, PushDevice.user_id)
+                .where(PushDevice.user_id == recipient_id)
+            ).all()
+        for fid, user_id in devices:
+            try:
+                messaging.send(messaging.Message(
+                    fid=fid,
+                    notification=messaging.Notification(
+                        title=f"Message from {sender_name}",
+                        body=message_body,
+                    ),
+                    data={"type": "message", "sender_id": str(sender_id)},
+                    android=messaging.AndroidConfig(
+                        priority="high",
+                        notification=messaging.AndroidNotification(channel_id="channel_id"),
+                    ),
+                    apns=messaging.APNSConfig(payload=messaging.APNSPayload(
+                        aps=messaging.Aps(sound="default"),
+                    )),
+                ), app=_firebase_app())
+            except messaging.UnregisteredError:
+                with Session(engine) as session:
+                    session.execute(delete(PushDevice).where(
+                        PushDevice.fid == fid, PushDevice.user_id == user_id,
+                    ))
+                    session.commit()
+            except Exception as exc:
+                log.warning("FCM delivery failed for message from %s (%s)", sender_id, type(exc).__name__)
+    except Exception:
+        log.exception("Could not send push notification for message from %s", sender_id)
+
+
+def send_friend_request_push(sender_id: int, sender_name: str, addressee_id: int):
+    if not settings.fcm_enabled:
+        return
+
+    try:
+        with Session(engine) as session:
+            devices = session.exec(
+                select(PushDevice.fid, PushDevice.user_id)
+                .where(PushDevice.user_id == addressee_id)
+            ).all()
+        for fid, user_id in devices:
+            try:
+                messaging.send(messaging.Message(
+                    fid=fid,
+                    notification=messaging.Notification(
+                        title="New Friend Request",
+                        body=f"{sender_name} sent you a friend request.",
+                    ),
+                    data={"type": "friend_request", "sender_id": str(sender_id)},
+                    android=messaging.AndroidConfig(
+                        priority="high",
+                        notification=messaging.AndroidNotification(channel_id="channel_id"),
+                    ),
+                    apns=messaging.APNSConfig(payload=messaging.APNSPayload(
+                        aps=messaging.Aps(sound="default"),
+                    )),
+                ), app=_firebase_app())
+            except messaging.UnregisteredError:
+                with Session(engine) as session:
+                    session.execute(delete(PushDevice).where(
+                        PushDevice.fid == fid, PushDevice.user_id == user_id,
+                    ))
+                    session.commit()
+            except Exception as exc:
+                log.warning("FCM delivery failed for friend request from %s (%s)", sender_id, type(exc).__name__)
+    except Exception:
+        log.exception("Could not send push notification for friend request from %s", sender_id)

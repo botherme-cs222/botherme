@@ -1,9 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy import func, literal, or_, union_all, update
 from sqlmodel import Session, select
 
 from ..auth import get_current_user
 from ..db import get_session
+from ..push import send_message_push
 from ..models import (
     Bother,
     BotherRecipient,
@@ -149,6 +150,7 @@ def get_conversation(
 @router.post("", response_model=MessagePublic, status_code=201)
 def send_message(
     body: MessageCreate,
+    background_tasks: BackgroundTasks,
     me: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
@@ -177,4 +179,7 @@ def send_message(
     session.add(message)
     session.commit()
     session.refresh(message)
+
+    sender_name = (me.full_name or "").strip() or me.username
+    background_tasks.add_task(send_message_push, me.id, sender_name, body.recipient_id, text)
     return message
