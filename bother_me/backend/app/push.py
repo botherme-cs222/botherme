@@ -1,8 +1,9 @@
 import logging
+import os
 from functools import lru_cache
 
 import firebase_admin
-from firebase_admin import messaging
+from firebase_admin import credentials, messaging
 from sqlalchemy import delete
 from sqlmodel import Session, select
 
@@ -19,7 +20,11 @@ def _firebase_app():
         return firebase_admin.get_app("bother-push")
     except ValueError:
         try:
+            cred = None
+            if settings.google_application_credentials and os.path.exists(settings.google_application_credentials):
+                cred = credentials.Certificate(settings.google_application_credentials)
             return firebase_admin.initialize_app(
+                credential=cred,
                 options={"projectId": settings.firebase_project_id, "httpTimeout": 10},
                 name="bother-push",
             )
