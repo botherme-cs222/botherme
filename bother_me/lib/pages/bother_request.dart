@@ -5,13 +5,17 @@ import '../services/status_helper.dart';
 import '../widgets/bother_nav_bar.dart';
 
 class BotherRequestScreen extends StatefulWidget {
-  final int recipientId;
-  final String recipientName;
+  final int? recipientId;
+  final String? recipientName;
+  final Map<int, String>? initialRecipients;
+  final bool isGroup;
 
   const BotherRequestScreen({
     super.key,
-    required this.recipientId,
-    required this.recipientName,
+    this.recipientId,
+    this.recipientName,
+    this.initialRecipients,
+    this.isGroup = false,
   });
 
   @override
@@ -26,10 +30,20 @@ class _BotherRequestScreenState extends State<BotherRequestScreen> {
   bool _loadFailed = false;
   bool _sending = false;
 
+  Map<int, String> get _initialRecipients {
+    if (widget.initialRecipients != null) {
+      return widget.initialRecipients!;
+    }
+    if (widget.recipientId != null) {
+      return {widget.recipientId!: widget.recipientName ?? ''};
+    }
+    return {};
+  }
+
   @override
   void initState() {
     super.initState();
-    _selectedRecipients[widget.recipientId] = widget.recipientName;
+    _selectedRecipients.addAll(_initialRecipients);
     _loadFriends();
   }
 
@@ -42,14 +56,14 @@ class _BotherRequestScreenState extends State<BotherRequestScreen> {
       final response = await Api.get('/friends') as List<dynamic>;
       if (!mounted) return;
       final friends = response.cast<Map<String, dynamic>>();
+      final initialIds = _initialRecipients.keys.toSet();
       setState(() {
         _friends = friends;
         _selectedRecipients.clear();
         for (final friend in friends) {
-          if (friend['id'] == widget.recipientId) {
-            _selectedRecipients[widget.recipientId] = StatusHelper.displayName(
-              friend,
-            );
+          final id = friend['id'] as int;
+          if (initialIds.contains(id)) {
+            _selectedRecipients[id] = StatusHelper.displayName(friend);
           }
         }
       });
@@ -165,13 +179,13 @@ class _BotherRequestScreenState extends State<BotherRequestScreen> {
           const SizedBox(height: 8),
 
           _buildNotificationOption(
-            selected: true,
+            selected: !widget.isGroup,
             label: 'Individual (notify everyone, send blind)',
           ),
 
           _buildNotificationOption(
-            selected: false,
-            label: 'Group Send (unavailable)',
+            selected: widget.isGroup,
+            label: widget.isGroup ? 'Group Send' : 'Group Send (unavailable)',
           ),
 
           const SizedBox(height: 18),
