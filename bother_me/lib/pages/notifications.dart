@@ -44,13 +44,15 @@ class _NotificationScreenState extends State<NotificationScreen> {
       NavBadgeService.instance.refresh(afterCurrent: true);
       if (mounted) setState(() => _readEntries.add(id));
     } catch (error) {
-      debugPrint(
-        'Could not mark bother $id as read: ${error.runtimeType}'
-        '${error is ApiException ? ' (${error.statusCode})' : ''}',
-      );
+      final failure = error is ApiException
+          ? 'HTTP ${error.statusCode}'
+          : error.runtimeType.toString();
+      debugPrint('Could not mark bother $id as read: $failure');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not mark the request as read.')),
+          SnackBar(
+            content: Text('Could not mark the request as read ($failure).'),
+          ),
         );
       }
     } finally {
